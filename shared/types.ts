@@ -1,0 +1,199 @@
+// Types partagés entre le serveur (multiplexe) et les clients (écran multiplexe, boîtier).
+
+export type NiveauRisque = 'faible' | 'intermediaire' | 'haut';
+
+/** Couleur d'alerte du multiplexe : jaune = agité sans raison, orange = tentative de bouger, rouge = debout ou chute. */
+export type CouleurAlerte = 'jaune' | 'orange' | 'rouge';
+
+/** Où en est la chambre. */
+export type Statut =
+  | 'repos' // couché, calme
+  | 'agite' // mouvements dans le lit
+  | 'assis' // assis au bord du lit
+  | 'attente' // a dit ce qu'il veut, attend l'infirmière
+  | 'debout' // levé seul
+  | 'chute'; // au sol
+
+export type PostureBoitier = 'absent' | 'allongee' | 'assise' | 'debout' | 'au_sol';
+
+export type Intention = 'toilettes' | 'boire' | 'manger' | 'douleur' | 'pas_bien' | 'anxiete' | 'marcher' | 'autre';
+
+export interface Traitement {
+  nom: string;
+  indication: string;
+}
+
+export interface CriteresFried {
+  perteDePoids: boolean;
+  epuisement: boolean;
+  activiteFaible: boolean;
+  lenteur: boolean;
+  faiblesse: boolean;
+}
+
+export interface Dossier {
+  age: number;
+  poids: number;
+  sexe: 'H' | 'F';
+  antecedents: string[];
+  traitements: Traitement[];
+  modeDeVie: string;
+  activite: string;
+  chutes12mois: number;
+  chutesDetail: string;
+  chuteAvecBlessure: boolean;
+  incapaciteSeRelever: boolean;
+  chuteInexpliquee: boolean;
+  fried: CriteresFried;
+  instabilite: boolean;
+  peurDeTomber: boolean;
+  tugS?: number;
+  vitesseMarche?: number;
+  mobiliteAlteree: boolean;
+  aidesTechniques: string[];
+  particularites: string[];
+}
+
+export interface Patient {
+  id: string;
+  chambre: string;
+  lit: string;
+  civilite: 'M.' | 'Mme';
+  prenom: string;
+  nom: string;
+  motif: string;
+  dossier: Dossier;
+  /** Aménagement de la chambre, utilisé par le boîtier pour guider le patient. */
+  amenagement?: { toilettes?: string; aide?: string };
+}
+
+export interface NoteSoignant {
+  id: number;
+  auteur: string;
+  texte: string;
+  heure: string;
+  at: number;
+}
+
+export interface Critere {
+  label: string;
+  vrai: boolean;
+  /** D'où vient l'information. */
+  source: 'dossier' | 'soignants' | 'boitier';
+  detail?: string;
+}
+
+export interface EvaluationRisque {
+  niveau: NiveauRisque;
+  /** Pourquoi ce niveau, en une phrase. */
+  raison: string;
+  criteresHaut: Critere[];
+  criteresIntermediaire: Critere[];
+  /** Ce que l'analyse a repéré dans les retours des soignants et du boîtier. */
+  signaux: string[];
+  facteurs: string[];
+  recommandations: string[];
+}
+
+export interface RapportChute {
+  id: number;
+  at: number;
+  heure: string;
+  /** Position au sol estimée par le capteur. */
+  position: string;
+  /** Posture juste avant la chute. */
+  depuis: string;
+  intention?: string;
+  reponses: string[];
+  finAt?: number;
+  dureeAuSolS?: number;
+  soignantPrevenuS?: number;
+}
+
+export interface Replique {
+  id: number;
+  de: 'alad' | 'patient' | 'soignant';
+  texte: string;
+  heure: string;
+}
+
+export interface EvtJournal {
+  id: number;
+  at: number;
+  heure: string;
+  type: string;
+  texte: string;
+  couleur?: CouleurAlerte | 'vert' | 'bleu';
+}
+
+export interface Chambre {
+  numero: string;
+  patientId: string;
+  statut: Statut;
+  posture: PostureBoitier;
+  /** Surveillance active : le patient a été vu couché. */
+  arme: boolean;
+  alerte?: CouleurAlerte;
+  alerteTitre?: string;
+  alerteDepuis?: number;
+  /** « J'y vais » cliqué. */
+  soignantEnRoute: boolean;
+  soignantEnRouteAt?: number;
+  intention?: Intention;
+  intentionTexte?: string;
+  question: boolean;
+  visite: boolean;
+  lumiere: boolean;
+  boitier: boolean;
+  parle: boolean;
+  ecoute: boolean;
+  chuteEnCours?: RapportChute;
+  dialogue: Replique[];
+  journal: EvtJournal[];
+  notes: NoteSoignant[];
+  chutes: RapportChute[];
+  levers: number;
+  /** Agitation vue par le capteur. */
+  agitation: boolean;
+  /** Ce que le patient a demandé cette nuit. */
+  intentionsNuit: { heure: string; intention: Intention }[];
+  risque: EvaluationRisque;
+  /** Synthèse de la nuit par l'IA du boîtier. */
+  analyseBoitier: string[];
+}
+
+export interface EtatGlobal {
+  serverNow: number;
+  etablissement: string;
+  service: string;
+  patients: Patient[];
+  chambres: Chambre[];
+}
+
+/** Ce que le multiplexe demande au boîtier de dire. */
+export interface Parole {
+  id: number;
+  chambre: string;
+  texte: string;
+  /** Écouter la réponse du patient une fois la phrase dite. */
+  ecouter?: boolean;
+  /** Couper ce qui est en cours avant de parler. */
+  interrompre?: boolean;
+  /** Message tapé par l'infirmière (autre voix). */
+  soignant?: boolean;
+}
+
+/** Ce que le boîtier envoie quand la posture ou l'agitation change. */
+export interface MesureBoitier {
+  chambre: string;
+  posture: PostureBoitier;
+  agitation: boolean;
+  /** Position au sol décrite par le capteur. */
+  position?: string;
+}
+
+export interface AudioSoignant {
+  chambre: string;
+  audio: ArrayBuffer;
+  mime: string;
+}

@@ -1,0 +1,23 @@
+# Dépendances et build
+node_modules/
+dist/
+
+# Fichiers wasm MediaPipe : recopiés depuis node_modules à chaque `npm install`
+# (le modèle pose_landmarker_lite.task, lui, reste versionné : il n'est pas téléchargeable hors ligne)
+client/public/mediapipe/wasm/
+
+# Logs et caches
+*.log
+npm-debug.log*
+.vite/
+*.tsbuildinfo
+
+# Variables d'environnement
+.env
+.env.*
+
+# Système et éditeurs
+.DS_Store
+.idea/
+.vscode/
+*.swp
