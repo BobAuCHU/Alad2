@@ -7,11 +7,13 @@ boitier/dist/
 # Fichiers du boîtier recréés par `npm install` (scripts/preparer-boitier.mjs)
 #  - moteurs WebAssembly copiés depuis node_modules
 #  - voix Piper téléchargées (~270 Mo)
+#  - modèle de reconnaissance vocale française Vosk (~42 Mo)
 # Le modèle MediaPipe pose_landmarker_lite.task, lui, reste versionné.
 boitier/public/mediapipe/wasm/
 boitier/public/ort/
 boitier/public/piper/
 boitier/public/voix/
+boitier/public/vosk/
 
 # Logs et caches
 *.log

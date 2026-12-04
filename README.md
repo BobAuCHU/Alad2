@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-`npm install` télécharge aussi une fois les 4 voix françaises Piper (≈ 270 Mo, dans `boitier/public/voix`). Pour les retélécharger : `npm run voix`.
+`npm install` télécharge aussi une fois les 4 voix françaises Piper (≈ 270 Mo, dans `boitier/public/voix`) et le modèle de reconnaissance vocale française Vosk (≈ 42 Mo, dans `boitier/public/vosk`). Pour les retélécharger : `npm run voix`.
 
 Ouvrir dans **Chrome** :
 
@@ -72,7 +72,7 @@ Réglages du boîtier (`V`) :
 - **Voix neuronales Piper** (locales, sans Internet) : Camille, Jessica (femmes), Tom, Pierre, Gilles (hommes). Une voix pour Alad’2, une autre pour les messages de l’infirmière. Débit réglable, boutons d’essai.
 - **Voix du système** : en secours (utilisée automatiquement si les voix Piper ne se chargent pas). Seules les voix installées sur l’ordinateur sont utilisées, jamais les voix en ligne ; sinon, sous-titres seulement.
 
-Le micro n’utilise que la reconnaissance vocale de Chrome **sur l’appareil**. Si elle n’est pas disponible, le boîtier affiche « Micro coupé · boutons » : on répond avec les boutons de secours.
+**Reconnaissance vocale (micro)** : moteur **Vosk** (Kaldi compilé en WebAssembly) avec le modèle français `vosk-model-small-fr-0.22`, exécuté dans le navigateur du boîtier. Le modèle (≈ 42 Mo) est téléchargé une fois à l’installation dans `boitier/public/vosk`, puis servi par le boîtier lui-même : aucun service en ligne, la voix ne quitte jamais l’ordinateur. Si le modèle est absent ou si le micro est refusé, le boîtier affiche « Micro coupé · boutons » : on répond avec les boutons de secours. Pour le relancer : `npm run voix`.
 
 ## Analyse corporelle étendue : mouvements anormaux
 

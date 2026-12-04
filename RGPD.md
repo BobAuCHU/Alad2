@@ -38,7 +38,7 @@ Alad’2 est un **prototype de hackathon**. Les 30 patients du dataset `multiple
 
 La voix d’un patient (« j’ai mal », « je ne me sens pas bien ») est une donnée de santé.
 
-- **Reconnaissance** : seule la reconnaissance de Chrome sur l’appareil est utilisée (`processLocally`). Le pack de langue français est installé si besoin ; seul le modèle est téléchargé. Sans elle, le micro reste coupé et les boutons de secours prennent le relais : [ecoute.ts](boitier/src/audio/ecoute.ts).
+- **Reconnaissance** : Vosk (modèle français, exécuté dans le navigateur du boîtier, fichiers servis par le boîtier). Aucun service de reconnaissance en ligne n’est appelé : ni celui de Chrome, ni un service distant. Le modèle n’est téléchargé qu’une fois, à l’installation. Sans modèle, le micro reste coupé et les boutons de secours prennent le relais : [ecoute.ts](boitier/src/audio/ecoute.ts).
 - **Synthèse** : la voix principale est Piper (modèle ONNX exécuté dans le navigateur, fichiers servis par le boîtier, aucun appel réseau) : [piper.ts](boitier/src/audio/piper.ts). En secours, seules les voix du système installées sur l’appareil sont utilisées. Les voix « en ligne » (comme « Google français ») enverraient à un serveur le nom du patient, les conseils tirés de son dossier et les messages de l’infirmière : elles sont exclues. Sans voix locale, le boîtier affiche des sous-titres : [voix.ts](boitier/src/audio/voix.ts).
 - Le boîtier affiche l’état réel du micro : « Micro · sur l’appareil » ou « Micro coupé · boutons ».
 

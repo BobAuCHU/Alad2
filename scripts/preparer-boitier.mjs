@@ -1,8 +1,12 @@
 // Prépare le boîtier pour fonctionner hors ligne :
 // - copie les moteurs WebAssembly (MediaPipe, ONNX Runtime, phonétiseur Piper) dans boitier/public ;
-// - télécharge les voix neuronales Piper françaises si elles manquent (une seule fois, ~230 Mo).
+// - télécharge les voix neuronales Piper françaises si elles manquent (une seule fois, ~230 Mo) ;
+// - télécharge le modèle de reconnaissance vocale française Vosk si il manque (une seule fois, ~42 Mo).
 // Lancé automatiquement après `npm install` ; relançable avec `npm run voix`.
-import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -48,3 +52,31 @@ for (const v of VOIX) {
   }
 }
 console.log(manquantes ? 'Voix Piper prêtes.' : 'Voix Piper déjà présentes.');
+
+// Reconnaissance vocale française (Vosk, exécutée dans le navigateur). Le modèle officiel est un zip ;
+// on le reconditionne en model.tar.gz (dossier racine « model ») attendu par vosk-browser.
+// Le boîtier le charge depuis sa propre adresse : aucun service en ligne n'est sollicité à l'usage.
+const VOSK_ZIP = 'https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip';
+const VOSK_DEST = `${PUB}/vosk/model.tar.gz`;
+
+async function preparerReconnaissance() {
+  if (existsSync(VOSK_DEST) && statSync(VOSK_DEST).size > 0) return console.log('Reconnaissance vocale : modèle français déjà présent.');
+  const tmp = mkdtempSync(join(tmpdir(), 'alad2-vosk-'));
+  process.stdout.write('  téléchargement du modèle de reconnaissance vocale française (~42 Mo)… ');
+  try {
+    const zip = join(tmp, 'modele.zip');
+    await telecharger(VOSK_ZIP, zip);
+    execFileSync('unzip', ['-q', zip, '-d', tmp]);
+    const dossier = readdirSync(tmp).find((f) => f.startsWith('vosk-model-') && statSync(join(tmp, f)).isDirectory());
+    if (!dossier) throw new Error('archive inattendue');
+    renameSync(join(tmp, dossier), join(tmp, 'model'));
+    mkdirSync(`${PUB}/vosk`, { recursive: true });
+    execFileSync('tar', ['-czf', VOSK_DEST, '-C', tmp, 'model']);
+    console.log(`${(statSync(VOSK_DEST).size / 1e6).toFixed(0)} Mo`);
+  } catch (e) {
+    console.log(`échec (${e.message}) – le micro restera coupé, les boutons de secours prendront le relais`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+await preparerReconnaissance();

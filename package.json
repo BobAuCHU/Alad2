@@ -28,7 +28,8 @@
     "read-excel-file": "^9.3.20",
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1",
-    "tsx": "^4.19.2"
+    "tsx": "^4.19.2",
+    "vosk-browser": "^0.0.8"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
