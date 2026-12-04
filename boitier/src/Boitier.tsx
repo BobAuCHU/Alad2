@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Parole } from '../../shared/types';
 import { MOUVEMENT } from '../../shared/alertes';
 import { Detecteur, type EtatCamera, type Mesure, type PostureCam } from './camera/detecteur';
-import { ecouter, messageErreur, verifierSurAppareil } from './audio/ecoute';
+import { ecouter, ecouteSurAppareil, messageErreur, verifierSurAppareil } from './audio/ecoute';
 import {
   VOIX_PIPER,
   ecrireReglages,
@@ -244,6 +244,10 @@ export default function Boitier() {
   /** Micro ouvert à la demande (le patient appelle Alad'2). */
   const ecouterMaintenant = useCallback(() => {
     if (arretEcoute.current || visiteRef.current) return;
+    if (!ecouteSurAppareil()) {
+      setInfoMicro(messageErreur('hors-appareil'));
+      return;
+    }
     setEcoute(true);
     setEntendu('');
     signaler(false, true);
@@ -481,6 +485,9 @@ export default function Boitier() {
           )}
           {entendu && <p className="bx-patient">« {entendu} »</p>}
           {infoMicro && <p className="bx-info">{infoMicro} – utilisez les réponses ci-dessous</p>}
+          {actif && voixListe.length === 0 && (
+            <p className="bx-info">Aucune voix française installée sur l’appareil : Alad’2 s’affiche en sous-titres (pas de voix en ligne)</p>
+          )}
           {dernierMvt && <p className="bx-mvt"><Icone nom="vertige" /> {dernierMvt}</p>}
         </div>
       </main>
@@ -588,9 +595,10 @@ export default function Boitier() {
               <label>
                 Voix du système
                 <select value={voixActuelle?.voiceURI ?? ''} onChange={(e) => changerVoix({ voix: e.target.value })}>
+                  {voixListe.length === 0 && <option value="">Aucune voix française sur l’appareil</option>}
                   {voixListe.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} {v.localService ? '· sur l’appareil' : '· en ligne'}
+                      {v.name}
                     </option>
                   ))}
                 </select>
