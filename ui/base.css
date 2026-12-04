@@ -1,0 +1,129 @@
+/* Base commune au multiplexe et au boîtier : couleurs, typographie, animations. */
+/* ───────────────────────── Base ───────────────────────── */
+:root {
+  --fond: #edf2f6;
+  --surface: #ffffff;
+  --surface-2: #f4f7fa;
+  --encre: #0f2233;
+  --encre-2: #4a5d70;
+  --encre-3: #8496a8;
+  --ligne: #d9e2ea;
+  --marine: #10324a;
+  --marine-2: #174463;
+  --sarcelle: #2aa198;
+  --sarcelle-fond: #ddf3f0;
+  --ambre: #ffc56b;
+  --jaune: #d4a106;
+  --jaune-encre: #7a5c00;
+  --jaune-fond: #fff7d1;
+  --orange: #e8740c;
+  --orange-encre: #9a4700;
+  --orange-fond: #ffefdc;
+  --rouge: #d7263d;
+  --rouge-encre: #a3142a;
+  --rouge-fond: #fde7ea;
+  --vert: #1d8f5a;
+  --vert-fond: #e1f4ea;
+  --bleu: #1f6feb;
+  --bleu-fond: #e5eeff;
+  --rayon: 0.9rem;
+  --ombre: 0 1px 2px rgba(15, 34, 51, 0.05), 0 4px 14px rgba(15, 34, 51, 0.07);
+  font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  color: var(--encre);
+  background: var(--fond);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
+kbd {
+  font: 600 0.72em/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 0.18em 0.4em;
+  border-radius: 0.3em;
+  background: rgba(0, 0, 0, 0.12);
+  margin-left: 0.35em;
+  vertical-align: 0.1em;
+}
+.vide { color: var(--encre-3); margin: 0; font-size: 0.95rem; }
+
+.chargement {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+  background: var(--marine);
+  color: #cfe0ec;
+  font-size: 1.3rem;
+}
+
+@keyframes pulse-rouge {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(215, 38, 61, 0.55), var(--ombre); }
+  50% { box-shadow: 0 0 0 0.55rem rgba(215, 38, 61, 0), var(--ombre); }
+}
+@keyframes clignote {
+  from { background-color: #d7263d; }
+  to { background-color: #8e0e21; }
+}
+@keyframes carte-clignote {
+  from { box-shadow: 0 0 0 0.2rem rgba(215, 38, 61, 0.3); background: #fde7ea; }
+  to { box-shadow: 0 0 0 0.6rem rgba(215, 38, 61, 0.75); background: #f9c6ce; }
+}
+@keyframes respire {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes apparait {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes onde {
+  0% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+  100% { transform: scaleY(0.35); }
+}
+@keyframes flash-verdict {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(31, 111, 235, 0); }
+  30% { box-shadow: 0 0 0 0.5rem rgba(31, 111, 235, 0.45); }
+}
+
+/* ───────────────────────── Voile « activer le son » ───────────────────────── */
+.voile-son {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  border: 0;
+  width: 100%;
+  background: rgba(16, 50, 74, 0.86);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.voile-son-carte {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 2.4rem 3rem;
+  border-radius: 1.4rem;
+  background: var(--marine-2);
+  border: 1px solid #2b5d80;
+  max-width: 36rem;
+  text-align: center;
+}
+.voile-son-carte svg { color: var(--ambre); }
+.voile-son-carte strong { font-size: 1.8rem; }
+.voile-son-carte span { color: #c2d5e3; font-size: 1.1rem; }
+.voile-son-carte .voile-son-cta {
+  margin-top: 0.6rem;
+  background: var(--ambre);
+  color: var(--marine);
+  font-weight: 800;
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+}
+

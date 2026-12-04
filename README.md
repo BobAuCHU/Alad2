@@ -1,11 +1,11 @@
 # Alad’2 – prévention des chutes à la clinique
 
-Démo hackathon IA en santé. Deux systèmes qui se parlent :
+Démo hackathon IA en santé. **Deux applications séparées** qui se parlent par le réseau :
 
-- **Le boîtier Alad’2** (simulé sur un PC) : lumière douce, haut-parleur, micro, caméra. Il voit le patient se réveiller, **lui demande ses intentions**, l’écoute, le conseille, allume la lumière, détecte la **chute** et lui parle en attendant l’infirmière.
-- **Le multiplexe** (écran du poste des infirmières) : toutes les chambres, leur statut et leurs alertes, un bouton pour **parler au patient**, et pour chaque chambre un tableau de bord : **analyse IA du risque de chute**, dossier médical, retours des soignants, journal de la nuit.
+- **Le multiplexe** (`multiplexe/`, port **3000**) : l’écran du poste des infirmières. Les 30 chambres du dataset, leurs alertes avec la **raison en icône**, des notifications, « J’y vais », parler au patient, et pour chaque chambre : **analyse IA du risque de chute**, dossier, retours soignants, journal de la nuit. C’est aussi le serveur : il décide des alertes et de ce que dit le boîtier.
+- **Le boîtier Alad’2 simulé sur PC** (`boitier/`, port **3001**) : lumière, haut-parleur (voix neuronales Piper), micro, caméra (squelette seulement). Il peut tourner sur un autre ordinateur : il se connecte au multiplexe par son adresse.
 
-La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. Tout tourne en local.
+La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. Tout tourne en local, y compris la synthèse vocale.
 
 ## Lancer
 
@@ -14,14 +14,28 @@ npm install
 npm start
 ```
 
+`npm install` télécharge aussi une fois les 4 voix françaises Piper (≈ 270 Mo, dans `boitier/public/voix`). Pour les retélécharger : `npm run voix`.
+
 Ouvrir dans **Chrome** :
 
-| Écran | Adresse | Où |
+| Application | Adresse | Où |
 |---|---|---|
 | Multiplexe | http://localhost:3000/ | grand écran / projecteur, `F` plein écran |
-| Boîtier chambre 01 | http://localhost:3000/boitier | une autre fenêtre (ou un autre PC du réseau : `http://<ip>:3000/boitier`) |
+| Boîtier | http://localhost:3001/ | une autre fenêtre, ou un autre PC |
 
 Sur le boîtier, cliquer **« Activer le boîtier »** et **autoriser la caméra et le micro**. Sur le multiplexe, cliquer une fois pour activer le son.
+
+**Boîtier sur un autre ordinateur** : sur ce PC, `npm install && npm run boitier`, puis ouvrir `http://localhost:3001/?multiplexe=http://<ip du multiplexe>:3000` (l’adresse est retenue ; elle se change aussi dans les réglages `V`). Chambre surveillée : `?chambre=17` ou les réglages.
+
+Lancer une seule application : `npm run multiplexe` ou `npm run boitier`. Développement : `npm run dev` (multiplexe sur http://localhost:5173, boîtier sur http://localhost:5174).
+
+## Le dataset
+
+Les patients viennent du fichier Excel fourni : `multiplexe/data/Hackathon_Chutes_30_patients.xlsx` (feuille « Patients fictifs », 30 lignes). Autre fichier : `DATASET=/chemin/fichier.xlsx npm start`.
+
+- Chaque ligne est **lue par l’IA locale** : le texte libre (antécédents, historique de chutes, mobilité, traitements…) est traduit en critères de l’algorithme (`multiplexe/server/dataset.ts`, règles explicables).
+- Le dataset ne contient pas de nom : `multiplexe/data/complements.json` donne une identité fictive et l’aménagement de la chambre (P001 = M. Henri Morel, chambre 01).
+- Onglet **Dossier** : les champs bruts du dataset, et un bouton **Jouer** qui rejoue la « situation simulée » de la ligne (ex. chambre 14 « Vertiges au premier lever », chambre 06 « Besoin urgent d’uriner »). Même chose depuis le boîtier : touche `J`.
 
 ## Installer la scène
 
@@ -29,54 +43,63 @@ Sur le boîtier, cliquer **« Activer le boîtier »** et **autoriser la caméra
 2. Vérifier la vignette du capteur (en haut à droite du boîtier) : *Allongé* → *Assis* → *Debout* → *Au sol*.
 3. `R` `R` sur le multiplexe pour remettre à zéro. Le boîtier se met en surveillance dès qu’il voit le patient **couché**.
 
-## Scénario (patient M. Henri Morel, 84 ans, Parkinson, chambre 01)
+## Scénario (M. Henri Morel, 84 ans, Parkinson, chambre 01)
 
 **Début commun**
-1. Le patient bouge comme s’il se réveillait → la chambre 01 s’allume en **jaune** sur le multiplexe ; Alad’2 : *« Monsieur Morel, c’est Alad’2. Quelles sont vos intentions ? »*
-2. Il s’assoit → contour **orange** « Tentative de se lever ».
+1. Le patient bouge comme s’il se réveillait → tuile 01 **jaune** (icône agité) ; Alad’2 lui demande ce qu’il veut.
+2. Il s’assoit → **orange**, icône fauteuil « Tente de se lever ».
 
 **Scénario 1 – patient coopératif**
-3. Il répond *« Je dois aller aux toilettes »* → le multiplexe affiche **« Aller aux toilettes »** sur la chambre.
-4. Alad’2 : *« … En attendant, veuillez vous redresser et vous mettre confortablement, prêt pour l’infirmière. »*
-5. L’infirmière clique **J’y vais** (`Espace`), peut **parler au patient** (micro ou message écrit lu par le boîtier), puis **Pris en charge** (`P`) en arrivant.
+3. Il répond *« Je dois aller aux toilettes »* → notification bleue avec l’**icône toilettes**, la tuile affiche fauteuil + toilettes.
+4. L’infirmière clique **J’y vais** (`Espace`) une seule fois : « Infirmière en route » **reste acquis** même si une nouvelle alerte arrive (la nouvelle raison s’affiche avec « situation aggravée »), jusqu’à **Pris en charge** (`P`).
 
 **Scénario 2 – patient impatient**
-3. Il se lève → alarme **rouge** « Debout seul · Aller aux toilettes », la **lumière s’allume**, Alad’2 donne des conseils tirés du dossier et de la chambre (tension, déambulateur au pied du lit, grands pas, toilettes à droite de la porte) et rappelle que l’infirmière arrive.
-4. Il tombe → **CHUTE** clignotante ; Alad’2 : *« Ne bougez pas. Restez au sol… »* puis il le fait patienter en posant des questions utiles (*mal quelque part ? cogné la tête ? bouger les jambes ?*).
-5. Le multiplexe compte le **temps au sol**, la **position**, les réponses ; à la prise en charge la chute est **ajoutée automatiquement au dossier** et l’analyse IA est mise à jour.
+3. Il se lève → **rouge** « Debout seul », la lumière s’allume, Alad’2 donne des conseils tirés du dossier.
+4. S’il vacille dans les secondes qui suivent → **« Instable au lever · hypotension orthostatique ? »** (voir plus bas), Alad’2 lui dit de se rasseoir.
+5. Il tombe → **CHUTE** clignotante ; Alad’2 le fait patienter avec des questions utiles. À la prise en charge, la chute est ajoutée au dossier.
 
-**Bonus pour le jury**
-- Onglet **Analyse IA** : l’algorithme de la fiche (haut / intermédiaire / faible) case par case, avec la source de chaque critère (dossier, soignants, boîtier), l’analyse de la nuit et les recommandations.
-- Onglet **Soignants** : ajouter un retour d’aide-soignant (ex. chambre 03 : *« Malaise en se levant ce matin »*) → le risque passe de **faible à haut** en direct.
-- Bouton **Visite** sur une chambre : plus aucune alerte pendant la visite.
+**Pour le jury**
+- Onglet **Analyse IA** : le niveau (Faible / Intermédiaire / Haut) et **pourquoi** en une phrase, les critères remplis avec leur source (dossier, soignants, boîtier), les mouvements anormaux, les facteurs aggravants en icônes, et **4 actions à faire**. L’algorithme complet est replié en bas.
+- Onglet **Soignants** : ajouter *« Malaise en se levant ce matin »* → le risque monte en direct.
+- Filtres au-dessus des chambres : En alerte, Risque haut, Aile gauche / droite.
+
+## Voix
+
+Réglages du boîtier (`V`) :
+- **Voix neuronales Piper** (locales, sans Internet) : Camille, Jessica (femmes), Tom, Pierre, Gilles (hommes). Une voix pour Alad’2, une autre pour les messages de l’infirmière. Débit réglable, boutons d’essai.
+- **Voix du système** : en secours (utilisée automatiquement si les voix Piper ne se chargent pas).
+
+## Analyse corporelle étendue : mouvements anormaux
+
+Le boîtier analyse le squelette autour du lever (`boitier/src/camera/detecteur.ts`, constante `REGLAGES`) :
+
+| Mouvement | Règle | Hypothèse affichée |
+|---|---|---|
+| Instabilité au lever | balancement des épaules > 35 % du tronc, ou tronc qui oscille, dans les 6 s après s’être levé | hypotension orthostatique ? |
+| Rassis brutalement | se rassoit moins de 4 s après s’être levé | malaise / jambes qui lâchent ? |
+| Tentatives multiples | 3 tentatives (s’asseoir, se lever) en moins d’une minute | faiblesse, Parkinson ? |
+| Redressement brusque | de « à plat » à assis en moins d’1 s | risque de vertige au lever |
+
+Chaque mouvement est envoyé au multiplexe, apparaît dans l’analyse IA et la nuit, peut relever le risque (instabilité) et ajoute la recommandation « mesurer la tension couché puis debout ».
 
 ## Commandes de secours (si la caméra ou le micro se trompent)
 
-En bas de l’écran du boîtier, ou au clavier :
+Boîtier, en bas de l’écran ou au clavier :
+- Capteur : `R` couché · `A` agité · `S` assis · `L` debout · `H` instable au lever · `C` chute · `J` situation du dataset · `D` pause caméra
+- Réponses : `1` toilettes · `2` soif · `3` douleur · `4` pas bien · `5` angoisse · `O` oui · `N` non · `M` micro
+- `V` : réglages (voix, chambre, adresse du multiplexe)
 
-- Simuler le capteur : `R` couché · `A` agité · `S` assis · `L` debout · `C` chute · `D` pause caméra
-- Réponses du patient : `1` toilettes · `2` soif · `3` douleur · `4` pas bien · `5` angoisse · `O` oui · `N` non · `M` ouvrir le micro
-- `V` : réglages de la voix (choix parmi les voix françaises du système, débit, hauteur)
-
-Multiplexe : `Espace` J’y vais · `P` pris en charge · `1`–`8` choisir une chambre · `M` son · `F` plein écran · `R` `R` remise à zéro.
-
-## Ce qui est « IA » ici
-
-- **Vision** : MediaPipe Pose (modèle local) → posture allongé / assis / debout / au sol + agitation (`client/src/camera/detecteur.ts`, constante `REGLAGES`).
-- **Parole** : synthèse vocale du système (voix sur l’appareil sur macOS) et reconnaissance vocale de Chrome, **sur l’appareil** quand Chrome le propose, sinon en ligne → boutons de secours.
-- **Compréhension** : détection de l’intention (toilettes, boire, manger, douleur, pas bien, angoisse, marcher) dans `shared/intentions.ts`.
-- **Risque de chute** : algorithme clinique de la fiche + analyse des retours soignants et des événements du boîtier (`server/risque.ts`), explicable critère par critère.
-- **Dialogue** : phrases construites depuis le dossier et l’aménagement de la chambre (`server/assistant.ts`).
+Multiplexe : `Espace` J’y vais (alerte la plus urgente) · `P` pris en charge · `←` `→` chambre précédente / suivante · `M` son · `F` plein écran · `R` `R` remise à zéro.
 
 ## Fichiers
 
 ```
-server/   index.ts (Fastify + socket.io) · state.ts (chambres, alertes, dialogue, rapports de chute)
-          risque.ts (algorithme de risque) · assistant.ts (ce que dit Alad’2)
-shared/   types.ts · intentions.ts
-client/   pages/Multiplexe.tsx · pages/Boitier.tsx · camera/detecteur.ts · audio/ (voix, écoute, sons)
-data/     clinique.json (8 patients, M. Morel en chambre 01, aménagement de sa chambre)
-archive/  nocta-v1.tar.gz (version précédente du projet)
+multiplexe/  server/ index.ts (Fastify + socket.io) · state.ts (chambres, alertes, dialogue) · dataset.ts (lecture Excel)
+                     risque.ts (algorithme de risque) · assistant.ts (ce que dit Alad’2)
+             src/    Multiplexe.tsx (écran des infirmières) · sons.ts
+             data/   Hackathon_Chutes_30_patients.xlsx · complements.json
+boitier/     serveur.ts (sert le boîtier, port 3001) · src/ Boitier.tsx · camera/detecteur.ts · audio/ (piper.ts, voix.ts, ecoute.ts)
+shared/      types.ts · intentions.ts · alertes.ts (icône et libellé de chaque raison d’alerte)
+ui/          Icone.tsx · Logo.tsx · base.css
+scripts/     preparer-boitier.mjs (copie les moteurs wasm, télécharge les voix)
 ```
-
-Développement : `npm run dev` (serveur 3000 + client Vite sur http://localhost:5173) · `npm run typecheck`. Port : `PORT=4000 npm start`.

@@ -1,10 +1,17 @@
-# Dépendances et build
+# Dépendances et builds
 node_modules/
 dist/
+multiplexe/dist/
+boitier/dist/
 
-# Fichiers wasm MediaPipe : recopiés depuis node_modules à chaque `npm install`
-# (le modèle pose_landmarker_lite.task, lui, reste versionné : il n'est pas téléchargeable hors ligne)
-client/public/mediapipe/wasm/
+# Fichiers du boîtier recréés par `npm install` (scripts/preparer-boitier.mjs)
+#  - moteurs WebAssembly copiés depuis node_modules
+#  - voix Piper téléchargées (~270 Mo)
+# Le modèle MediaPipe pose_landmarker_lite.task, lui, reste versionné.
+boitier/public/mediapipe/wasm/
+boitier/public/ort/
+boitier/public/piper/
+boitier/public/voix/
 
 # Logs et caches
 *.log

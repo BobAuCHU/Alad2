@@ -1,4 +1,4 @@
-// Types partagés entre le serveur (multiplexe) et les clients (écran multiplexe, boîtier).
+// Types partagés entre le multiplexe (serveur + écran) et le boîtier.
 
 export type NiveauRisque = 'faible' | 'intermediaire' | 'haut';
 
@@ -18,9 +18,23 @@ export type PostureBoitier = 'absent' | 'allongee' | 'assise' | 'debout' | 'au_s
 
 export type Intention = 'toilettes' | 'boire' | 'manger' | 'douleur' | 'pas_bien' | 'anxiete' | 'marcher' | 'autre';
 
+/** Mouvements anormaux repérés par l'analyse corporelle du boîtier. */
+export type MouvementAnormal =
+  | 'instabilite_lever' // balancement / déséquilibre juste après le lever (hypotension orthostatique ?)
+  | 'rassis_brutal' // se rassoit lourdement quelques secondes après s'être levé
+  | 'tentatives_multiples' // plusieurs tentatives de lever en peu de temps
+  | 'redressement_rapide'; // passe de couché à assis très vite
+
+/** Raison affichée d'une alerte : ce que le capteur a vu (+ ce que le patient a dit, voir Intention). */
+export type RaisonAlerte = 'agite' | 'assis' | 'debout' | 'chute' | 'instable' | 'demande';
+
+/** Classes de médicaments qui augmentent le risque ou la gravité d'une chute. */
+export type RisqueMedicament = 'hypotension' | 'sedation' | 'diuretique' | 'hypoglycemie' | 'anticoagulant' | 'parkinson' | 'vertiges';
+
 export interface Traitement {
   nom: string;
-  indication: string;
+  indication?: string;
+  risques: RisqueMedicament[];
 }
 
 export interface CriteresFried {
@@ -31,6 +45,24 @@ export interface CriteresFried {
   faiblesse: boolean;
 }
 
+/** Ligne du dataset Excel, telle qu'elle a été lue. */
+export interface LigneDataset {
+  id: string;
+  age: number;
+  poids: number;
+  antecedents: string;
+  modeDeVie: string;
+  traitements: string;
+  aidant: string;
+  lit: string;
+  secteur: string;
+  joursHospit: number;
+  historique: string;
+  motif: string;
+  mobilite: string;
+  situation: string;
+}
+
 export interface Dossier {
   age: number;
   poids: number;
@@ -39,6 +71,13 @@ export interface Dossier {
   traitements: Traitement[];
   modeDeVie: string;
   activite: string;
+  aidant: string;
+  historique: string;
+  mobilite: string;
+  joursHospit: number;
+  /** Comportement à tester (colonne « Situation simulée »). */
+  situation: string;
+  // ── Dérivé du texte du dossier par l'IA locale ──
   chutes12mois: number;
   chutesDetail: string;
   chuteAvecBlessure: boolean;
@@ -58,11 +97,13 @@ export interface Patient {
   id: string;
   chambre: string;
   lit: string;
+  secteur: string;
   civilite: 'M.' | 'Mme';
   prenom: string;
   nom: string;
   motif: string;
   dossier: Dossier;
+  source: LigneDataset;
   /** Aménagement de la chambre, utilisé par le boîtier pour guider le patient. */
   amenagement?: { toilettes?: string; aide?: string };
 }
@@ -83,15 +124,21 @@ export interface Critere {
   detail?: string;
 }
 
+export interface Facteur {
+  icone: string;
+  texte: string;
+}
+
 export interface EvaluationRisque {
   niveau: NiveauRisque;
-  /** Pourquoi ce niveau, en une phrase. */
+  /** Pourquoi ce niveau, en une phrase simple. */
   raison: string;
   criteresHaut: Critere[];
   criteresIntermediaire: Critere[];
-  /** Ce que l'analyse a repéré dans les retours des soignants et du boîtier. */
+  /** Ce que l'analyse a repéré dans les retours des soignants. */
   signaux: string[];
-  facteurs: string[];
+  facteurs: Facteur[];
+  medicaments: { nom: string; risque: string }[];
   recommandations: string[];
 }
 
@@ -110,6 +157,14 @@ export interface RapportChute {
   soignantPrevenuS?: number;
 }
 
+export interface EvtMouvement {
+  id: number;
+  at: number;
+  heure: string;
+  type: MouvementAnormal;
+  detail: string;
+}
+
 export interface Replique {
   id: number;
   de: 'alad' | 'patient' | 'soignant';
@@ -126,6 +181,18 @@ export interface EvtJournal {
   couleur?: CouleurAlerte | 'vert' | 'bleu';
 }
 
+/** Notification affichée sur le multiplexe (pile en haut à droite). */
+export interface Notification {
+  id: number;
+  at: number;
+  chambre: string;
+  couleur: CouleurAlerte | 'bleu' | 'vert';
+  raison: RaisonAlerte | 'jyvais' | 'message';
+  intention?: Intention;
+  titre: string;
+  detail?: string;
+}
+
 export interface Chambre {
   numero: string;
   patientId: string;
@@ -135,8 +202,9 @@ export interface Chambre {
   arme: boolean;
   alerte?: CouleurAlerte;
   alerteTitre?: string;
+  alerteRaison?: RaisonAlerte;
   alerteDepuis?: number;
-  /** « J'y vais » cliqué. */
+  /** « J'y vais » cliqué : reste vrai jusqu'à la prise en charge, même si l'alerte s'aggrave. */
   soignantEnRoute: boolean;
   soignantEnRouteAt?: number;
   intention?: Intention;
@@ -152,13 +220,11 @@ export interface Chambre {
   journal: EvtJournal[];
   notes: NoteSoignant[];
   chutes: RapportChute[];
+  mouvements: EvtMouvement[];
   levers: number;
-  /** Agitation vue par le capteur. */
   agitation: boolean;
-  /** Ce que le patient a demandé cette nuit. */
   intentionsNuit: { heure: string; intention: Intention }[];
   risque: EvaluationRisque;
-  /** Synthèse de la nuit par l'IA du boîtier. */
   analyseBoitier: string[];
 }
 
@@ -166,8 +232,10 @@ export interface EtatGlobal {
   serverNow: number;
   etablissement: string;
   service: string;
+  dataset: string;
   patients: Patient[];
   chambres: Chambre[];
+  notifications: Notification[];
 }
 
 /** Ce que le multiplexe demande au boîtier de dire. */
@@ -179,7 +247,7 @@ export interface Parole {
   ecouter?: boolean;
   /** Couper ce qui est en cours avant de parler. */
   interrompre?: boolean;
-  /** Message tapé par l'infirmière (autre voix). */
+  /** Message de l'infirmière (autre voix). */
   soignant?: boolean;
 }
 
@@ -192,8 +260,8 @@ export interface MesureBoitier {
   position?: string;
 }
 
-export interface AudioSoignant {
+export interface MouvementBoitier {
   chambre: string;
-  audio: ArrayBuffer;
-  mime: string;
+  type: MouvementAnormal;
+  detail: string;
 }
