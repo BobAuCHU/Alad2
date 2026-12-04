@@ -92,6 +92,9 @@
 /* Vue capteur */
 .bx-capteur { position: absolute; right: 1.4rem; top: 5rem; width: 18rem; z-index: 2; display: flex; flex-direction: column; gap: 0.35rem; }
 .bx-capteur small { color: #6f8aa3; font-size: 0.72rem; text-align: center; }
+.bx-capteur small.bx-transmis { font-weight: 600; }
+.bx-capteur small.bx-transmis.ok { color: #7fd1a0; }
+.bx-capteur small.bx-transmis.ko { color: #ff9a8a; }
 .bx-capteur-vue { position: relative; border-radius: 0.8rem; overflow: hidden; background: rgba(4, 10, 18, 0.75); border: 1px solid rgba(127, 209, 255, 0.15); aspect-ratio: 4 / 3; }
 .bx-capteur-vue canvas { width: 100%; height: 100%; display: block; }
 .bx-capteur-posture {

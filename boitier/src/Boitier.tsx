@@ -87,11 +87,39 @@ export default function Boitier() {
   const [pause, setPause] = useState(false);
   const pauseRef = useRef(false);
   const mesureRef = useRef<Mesure | null>(null);
-  const envoye = useRef<{ posture: PostureCam; agitation: boolean } | null>(null);
+  const envoye = useRef<{ posture: PostureCam; agitation: boolean; at: number } | null>(null);
+  const [transmis, setTransmis] = useState<{ posture: PostureCam; ok: boolean } | null>(null);
   const sexeRef = useRef<'H' | 'F'>('H');
   sexeRef.current = patient?.sexe ?? 'H';
 
   // ───────── Capteur ─────────
+  /**
+   * Envoie la posture au multiplexe quand elle change, et la renvoie régulièrement (force) :
+   * après une reconnexion, un redémarrage du serveur ou une prise en charge, le multiplexe retrouve
+   * tout de suite ce que voit le capteur au lieu d'attendre le prochain changement.
+   */
+  const transmettre = useCallback(
+    (m: Mesure, force: boolean) => {
+      if (pauseRef.current || m.posture === 'absent') return;
+      const e = envoye.current;
+      if (!force && e && e.posture === m.posture && e.agitation === m.agitation) return;
+      const f = sexeRef.current === 'F';
+      const position =
+        m.posture !== 'au_sol'
+          ? undefined
+          : !m.points
+            ? 'Au sol, hors du champ du capteur'
+            : m.angle > 55
+              ? `${f ? 'Allongée' : 'Allongé'} au sol`
+              : `${f ? 'Assise' : 'Assis'} au sol`;
+      const ok = boitier.mesure({ chambre, posture: m.posture, agitation: m.agitation, position, brusque: m.brusque });
+      // Hors ligne : rien n'est marqué comme envoyé, la posture partira dès la reconnexion.
+      envoye.current = ok ? { posture: m.posture, agitation: m.agitation, at: Date.now() } : null;
+      setTransmis((t) => (t?.posture === m.posture && t.ok === ok ? t : { posture: m.posture, ok }));
+    },
+    [chambre],
+  );
+
   const detecteur = useMemo(
     () =>
       new Detecteur(
@@ -99,20 +127,7 @@ export default function Boitier() {
           mesureRef.current = m;
           setPosture((p) => (p === m.posture ? p : m.posture));
           setAgite((a) => (a === m.agitation ? a : m.agitation));
-          if (pauseRef.current || m.posture === 'absent') return;
-          const e = envoye.current;
-          if (e && e.posture === m.posture && e.agitation === m.agitation) return;
-          envoye.current = { posture: m.posture, agitation: m.agitation };
-          const f = sexeRef.current === 'F';
-          const position =
-            m.posture !== 'au_sol'
-              ? undefined
-              : !m.points
-                ? 'Au sol, hors du champ du capteur'
-                : m.angle > 55
-                  ? `${f ? 'Allongée' : 'Allongé'} au sol`
-                  : `${f ? 'Assise' : 'Assis'} au sol`;
-          boitier.mesure({ chambre, posture: m.posture, agitation: m.agitation, position });
+          transmettre(m, false);
         },
         setCamEtat,
         (type, detail) => {
@@ -121,8 +136,17 @@ export default function Boitier() {
           boitier.mouvement({ chambre, type, detail });
         },
       ),
-    [chambre],
+    [chambre, transmettre],
   );
+
+  // Renvoi régulier de la posture courante (toutes les 3 s).
+  useEffect(() => {
+    const t = setInterval(() => {
+      const m = mesureRef.current;
+      if (m && detecteur.etat === 'active' && Date.now() - (envoye.current?.at ?? 0) > 2500) transmettre(m, true);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [detecteur, transmettre]);
 
   // ───────── Voix : file d'attente des phrases ─────────
   const file = useRef<Item[]>([]);
@@ -271,7 +295,12 @@ export default function Boitier() {
 
   // ───────── Connexion au multiplexe ─────────
   useEffect(() => {
-    const hello = () => boitier.hello(chambre);
+    const hello = () => {
+      boitier.hello(chambre);
+      // Nouvelle connexion : on renvoie la posture actuelle tout de suite.
+      envoye.current = null;
+      if (mesureRef.current) transmettre(mesureRef.current, true);
+    };
     if (socket.connected) hello();
     socket.on('connect', hello);
     const surDire = (p: Parole) => p.chambre === chambre && ajouter(p);
@@ -299,7 +328,7 @@ export default function Boitier() {
       socket.off('boitier:stop', surStop);
       socket.off('boitier:reset', surReset);
     };
-  }, [chambre, ajouter, interrompre, detecteur]);
+  }, [chambre, ajouter, interrompre, detecteur, transmettre]);
 
   useEffect(() => {
     const fin = surEtatPiper(setPiper);
@@ -518,6 +547,11 @@ export default function Boitier() {
             </span>
           )}
         </div>
+        {camEtat === 'active' && !visite && transmis && (
+          <small className={`bx-transmis ${transmis.ok ? 'ok' : 'ko'}`}>
+            {transmis.ok ? `Transmis au multiplexe : ${LIBELLE_CAM[transmis.posture]}` : `Non transmis (hors ligne) : ${LIBELLE_CAM[transmis.posture]}`}
+          </small>
+        )}
         <small>Squelette seulement · aucune image enregistrée ni transmise</small>
       </aside>
 

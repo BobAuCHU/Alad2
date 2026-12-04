@@ -42,8 +42,8 @@ Les patients viennent du fichier Excel fourni : `multiplexe/data/Hackathon_Chute
 ## Installer la scène
 
 1. Le « patient » (un coéquipier) est **allongé sur deux chaises** ou un lit, la caméra du PC boîtier le voit **en entier** (2–3 m).
-2. Vérifier la vignette du capteur (en haut à droite du boîtier) : *Allongé* → *Assis* → *Debout* → *Au sol*.
-3. `R` `R` sur le multiplexe pour remettre à zéro. Le boîtier se met en surveillance dès qu’il voit le patient **couché**.
+2. Vérifier la vignette du capteur (en haut à droite du boîtier) : *Allongé* → *Assis* → *Debout* → *Au sol*. Sous la vignette, « Transmis au multiplexe : … » confirme que le multiplexe a reçu la posture (le boîtier la renvoie toutes les 3 s). Sur le multiplexe, l’onglet *En direct* affiche « capteur : … ».
+3. `R` `R` sur le multiplexe pour remettre à zéro. Le boîtier se met en surveillance dès qu’il voit le patient **couché**. « Couché » ou « au sol » se juge par rapport à la hauteur du lit mémorisée, pas à la place dans l’image : une chute est repérée quand les hanches descendent d’un coup, même depuis le lit.
 
 ## Scénario (M. Henri Morel, 84 ans, Parkinson, chambre 01)
 

@@ -46,7 +46,12 @@ export function changerMultiplexe(url: string): boolean {
   return true;
 }
 
-export const socket = io(multiplexe, { transports: ['websocket'] });
+// La chambre est annoncée dès la poignée de main : le serveur la connaît avant le premier message,
+// même après une reconnexion (socket.io renvoie les messages en attente avant l'événement « connect »).
+const chambreAnnoncee = () =>
+  (new URLSearchParams(location.search).get('chambre') ?? localStorage.getItem('alad2:chambre') ?? '01').padStart(2, '0').slice(-2);
+
+export const socket = io(multiplexe, { transports: ['websocket'], auth: (cb) => cb({ chambre: chambreAnnoncee() }) });
 
 let derniereVue: VueBoitier | null = null;
 socket.on('boitier:vue', (v: VueBoitier | null) => {
@@ -78,7 +83,12 @@ export type Simulation = 'agite' | 'assis' | 'debout' | 'chute' | 'couche' | 'in
 
 export const boitier = {
   hello: (chambre: string) => socket.emit('boitier:hello', { chambre }),
-  mesure: (m: MesureBoitier) => socket.emit('boitier:mesure', m),
+  /** Renvoie false si le multiplexe n'est pas joignable (la mesure n'est pas mise en file : elle serait périmée). */
+  mesure: (m: MesureBoitier) => {
+    if (!socket.connected) return false;
+    socket.emit('boitier:mesure', m);
+    return true;
+  },
   // Le serveur utilise la chambre annoncée par hello ; la chambre envoyée ici n'est qu'indicative.
   mouvement: (m: MouvementBoitier) => socket.emit('boitier:mouvement', m),
   parole: (chambre: string, texte: string) => socket.emit('boitier:parole', { chambre, texte }),

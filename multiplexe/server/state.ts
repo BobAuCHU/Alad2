@@ -325,16 +325,27 @@ export class Clinique {
     const c = r.ch;
     // Mode visite : le capteur est coupé, et on n'enregistre rien de ce qui arriverait quand même.
     if (c.visite) return;
+    // Le boîtier renvoie sa posture toutes les 3 s : on ne rediffuse que si quelque chose a changé.
+    const cle = () => JSON.stringify([c.posture, c.agitation, c.arme, c.statut, c.alerte, c.journal.length]);
+    const cleAvant = cle();
+    const diffuser = () => cle() !== cleAvant && this.diffuser();
     const avant = c.posture;
     if (m.posture !== 'absent') c.posture = m.posture;
     c.agitation = m.agitation;
+
+    // Chute brusque (hanches tombées d'un coup) : on alerte toujours, même hors surveillance (ex. juste après une prise en charge).
+    if (m.posture === 'au_sol' && m.brusque && c.statut !== 'chute') {
+      c.arme = true;
+      this.chute(r, avant, m.position);
+      return diffuser();
+    }
 
     if (!c.arme) {
       if (m.posture === 'allongee' || (m.posture === 'au_sol' && c.statut === 'repos')) {
         c.arme = true;
         this.journal(r, 'arme', 'Patient couché : surveillance active', 'vert');
       }
-      return this.diffuser();
+      return diffuser();
     }
 
     const s = c.statut;
@@ -362,7 +373,7 @@ export class Clinique {
         if (s !== 'debout' && s !== 'chute') this.debout(r);
         break;
     }
-    this.diffuser();
+    diffuser();
   }
 
   /** Mouvement anormal repéré par l'analyse corporelle du boîtier. */

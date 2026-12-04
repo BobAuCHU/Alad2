@@ -24,6 +24,8 @@ export interface Mesure {
   agitation: boolean;
   /** Angle du tronc par rapport à la verticale, en degrés. */
   angle: number;
+  /** Descente brusque des hanches juste avant d'arriver au sol (chute, y compris depuis le lit). */
+  brusque: boolean;
 }
 
 export type EtatCamera = 'eteinte' | 'chargement' | 'active' | 'erreur';
@@ -32,10 +34,16 @@ export type EtatCamera = 'eteinte' | 'chargement' | 'active' | 'erreur';
 export const REGLAGES = {
   angleCouche: 55, // tronc plus incliné que ça → couché
   angleDroit: 38, // tronc plus droit que ça → assis ou debout
-  basImage: 0.55, // hanches plus bas que ça dans l'image (couché) → au sol
+  basImage: 0.7, // sans hauteur de lit connue : hanches plus bas que ça dans l'image (couché) → au sol
+  sousLit: 0.4, // couché avec les hanches plus bas que le lit de X × tronc (min. 0,1 image) → au sol
+  chuteHanches: 0.5, // hanches descendues de X × tronc (min. 0,15 image) en 1,5 s → chute brusque
   cuisseDebout: 0.55, // longueur verticale de cuisse / tronc au-delà → debout
   cuisseAssise: 0.35, // en-deçà → assise
-  monteeDebout: 0.45, // épaules montées de X × tronc depuis la position assise → debout
+  jambeDebout: 1.25, // hanches → chevilles / tronc au-delà → debout
+  jambeAssise: 0.95, // en-deçà → assise
+  monteeDebout: 0.35, // épaules montées de X × tronc depuis la position assise → debout
+  visible: 0.5, // visibilité minimale d'un point (MediaPipe invente les points hors champ)
+  majorite: 0.6, // part des images d'une posture sur sa durée de stabilité pour l'adopter (résiste aux images parasites)
   seuilAgitation: 0.55, // énergie de mouvement
   dureeAgitationMs: 1200,
   stabilite: { absent: 1500, allongee: 900, assise: 1000, debout: 700, au_sol: 700 } as Record<PostureCam, number>,
@@ -63,6 +71,11 @@ const mid = (a: NormalizedLandmark, b: NormalizedLandmark) => ({
   v: Math.min(a.visibility ?? 1, b.visibility ?? 1),
 });
 const vis = (l: NormalizedLandmark | undefined) => (l ? (l.visibility ?? 1) : 0);
+/** Point visible ET dans l'image : hors champ, MediaPipe extrapole des genoux ou des chevilles avec une visibilité moyenne. */
+const dansImage = (l: NormalizedLandmark | undefined) => !!l && vis(l) > REGLAGES.visible && l.x > -0.02 && l.x < 1.02 && l.y > -0.02 && l.y < 0.99;
+/** Milieu de deux points symétriques, s'ils sont dans l'image (un seul suffit). */
+const milieuVu = (a: NormalizedLandmark, b: NormalizedLandmark) =>
+  dansImage(a) && dansImage(b) ? mid(a, b) : dansImage(a) ? { x: a.x, y: a.y, v: vis(a) } : dansImage(b) ? { x: b.x, y: b.y, v: vis(b) } : null;
 
 export class Detecteur {
   etat: EtatCamera = 'eteinte';
@@ -83,7 +96,12 @@ export class Detecteur {
   private energie = 0;
   private agiteDepuis = 0;
   private epaulesAssise: { y: number; tronc: number } | null = null;
+  /** Hauteur des hanches sur le lit (assis ou couché) : sert à distinguer « couché au lit » de « au sol ». */
+  private hanchesLit: number | null = null;
+  private dernierTronc = 0.25;
   private hanchesRecentes: { t: number; y: number }[] = [];
+  private historique: { t: number; p: PostureCam }[] = [];
+  private brusqueA = -Infinity;
   // Analyse des mouvements anormaux
   private dernierCouche = 0;
   private leverA = 0;
@@ -162,6 +180,9 @@ export class Detecteur {
   /** Oublie la position assise de référence (nouvelle démo). */
   reinitialiser() {
     this.epaulesAssise = null;
+    this.hanchesLit = null;
+    this.historique = [];
+    this.brusqueA = -Infinity;
     this.stable = 'absent';
     this.candidate = 'absent';
     this.fenetre = null;
@@ -194,8 +215,8 @@ export class Detecteur {
     if (lm && lm.length >= 29 && vis(lm[11]) > 0.4 && vis(lm[12]) > 0.4) {
       points = lm.map((l) => ({ x: l.x, y: l.y, v: l.visibility ?? 1 }));
       const S = mid(lm[11], lm[12]);
-      const hanchesVues = vis(lm[23]) > 0.4 || vis(lm[24]) > 0.4;
-      const H = hanchesVues ? mid(lm[23], lm[24]) : null;
+      const H = milieuVu(lm[23], lm[24]);
+      const R = REGLAGES;
 
       if (H) {
         const dx = S.x - H.x;
@@ -206,28 +227,44 @@ export class Detecteur {
         const teteEnBas = vis(lm[0]) > 0.4 && lm[0].y > H.y + 0.05;
 
         this.hanchesRecentes.push({ t: now, y: H.y });
-        this.hanchesRecentes = this.hanchesRecentes.filter((h) => now - h.t < 800);
+        this.hanchesRecentes = this.hanchesRecentes.filter((h) => now - h.t < 1500);
+        // Chute brusque : les hanches viennent de descendre nettement (on garde l'information 2 s).
+        const plusHaut = Math.min(...this.hanchesRecentes.map((h) => h.y));
+        if (H.y - plusHaut > Math.max(0.15, R.chuteHanches * this.dernierTronc)) this.brusqueA = now;
+        const brusque = now - this.brusqueA < 2000;
 
-        if (angle > REGLAGES.angleCouche || teteEnBas) {
-          brute = H.y > REGLAGES.basImage || this.stable === 'debout' || this.stable === 'au_sol' ? 'au_sol' : 'allongee';
-        } else if (angle < REGLAGES.angleDroit) {
-          const genouxVus = vis(lm[25]) > 0.45 || vis(lm[26]) > 0.45;
-          if (genouxVus) {
-            const K = mid(lm[25], lm[26]);
-            const cuisse = (K.y - H.y) / tronc;
-            if (cuisse > REGLAGES.cuisseDebout) brute = 'debout';
-            else if (cuisse < REGLAGES.cuisseAssise) brute = 'assise';
-            else brute = this.stable === 'debout' || this.stable === 'assise' ? this.stable : 'assise';
-          } else {
-            // Caméra proche (genoux hors champ) : assise, sauf si les épaules sont nettement montées.
+        if (angle > R.angleCouche || teteEnBas) {
+          // Couché : au lit ou au sol ? On compare à la hauteur du lit plutôt qu'à une position fixe dans l'image.
+          const lit = this.hanchesLit;
+          const sousLeLit = lit !== null ? H.y > lit + Math.max(0.1, R.sousLit * this.dernierTronc) : H.y > R.basImage;
+          brute = sousLeLit || brusque || this.stable === 'debout' || this.stable === 'au_sol' ? 'au_sol' : 'allongee';
+        } else if (angle < R.angleDroit) {
+          this.dernierTronc = this.dernierTronc * 0.9 + tronc * 0.1;
+          const K = milieuVu(lm[25], lm[26]);
+          const A = milieuVu(lm[27], lm[28]);
+          const cuisse = K ? (K.y - H.y) / tronc : null;
+          const jambe = A ? (A.y - H.y) / tronc : null;
+          if ((cuisse !== null && cuisse > R.cuisseDebout) || (jambe !== null && jambe > R.jambeDebout)) brute = 'debout';
+          else if ((cuisse !== null && cuisse < R.cuisseAssise) || (jambe !== null && jambe < R.jambeAssise)) brute = 'assise';
+          else if (cuisse !== null || jambe !== null) brute = this.stable === 'debout' || this.stable === 'assise' ? this.stable : 'assise';
+          else {
+            // Caméra proche (jambes hors champ) : assise, sauf si les épaules sont nettement montées depuis la position assise.
             const ref = this.epaulesAssise;
-            brute = ref && S.y < ref.y - REGLAGES.monteeDebout * ref.tronc ? 'debout' : 'assise';
+            brute = ref && S.y < ref.y - R.monteeDebout * ref.tronc ? 'debout' : this.stable === 'debout' ? 'debout' : 'assise';
+            // Debout puis épaules revenues à la hauteur assise : rassis.
+            if (ref && this.stable === 'debout' && S.y > ref.y - 0.15 * ref.tronc) brute = 'assise';
           }
           if (brute === 'assise' && this.stable === 'assise') {
-            this.epaulesAssise = { y: S.y, tronc };
+            // Référence lissée (une image parasite ne la déplace pas).
+            const r = this.epaulesAssise;
+            this.epaulesAssise = r ? { y: r.y * 0.9 + S.y * 0.1, tronc: r.tronc * 0.9 + tronc * 0.1 } : { y: S.y, tronc };
+            this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.9 + H.y * 0.1;
           }
         } else {
           brute = this.stable === 'absent' ? 'assise' : this.stable;
+        }
+        if (brute === 'allongee' && this.stable === 'allongee') {
+          this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.95 + H.y * 0.05;
         }
       } else {
         // Hanches hors champ : épaules seules.
@@ -238,6 +275,7 @@ export class Detecteur {
       // Personne perdue juste après une descente rapide → elle est tombée hors champ.
       const h = this.hanchesRecentes;
       const descente = h.length >= 2 && h[h.length - 1].y - h[0].y > 0.18;
+      if (descente) this.brusqueA = now;
       brute = descente || this.stable === 'au_sol' ? 'au_sol' : 'absent';
     } else if (this.stable === 'assise' && this.epaulesAssise) {
       // Assise puis disparition par le haut de l'image : elle s'est levée.
@@ -264,18 +302,36 @@ export class Detecteur {
     }
     const agitation = !!this.agiteDepuis && now - this.agiteDepuis > REGLAGES.dureeAgitationMs;
 
-    // Stabilisation
+    // Stabilisation par vote : une posture est adoptée quand elle domine sur sa durée de stabilité.
+    // Quelques images parasites (bras devant le corps, point mal placé) ne bloquent plus le changement.
     const avant = this.stable;
     if (brute !== this.candidate) {
       this.candidate = brute;
       this.depuis = now;
-    } else if (brute !== this.stable && now - this.depuis >= REGLAGES.stabilite[brute]) {
-      this.stable = brute;
+    }
+    this.historique.push({ t: now, p: brute });
+    this.historique = this.historique.filter((h) => now - h.t <= 2500);
+    const premier = this.historique[0].t;
+    const comptes = new Map<PostureCam, number>();
+    for (const h of this.historique) comptes.set(h.p, (comptes.get(h.p) ?? 0) + 1);
+    for (const [p] of [...comptes].sort((x, y) => y[1] - x[1])) {
+      if (p === this.stable) break;
+      const duree = REGLAGES.stabilite[p];
+      if (now - premier < duree) continue; // pas encore assez d'images
+      const fenetre = this.historique.filter((h) => now - h.t <= duree);
+      const part = fenetre.filter((h) => h.p === p).length / fenetre.length;
+      if (part >= (p === 'absent' ? 0.85 : REGLAGES.majorite)) {
+        this.stable = p;
+        // Début réel de la nouvelle posture (sert à mesurer la vitesse du redressement).
+        this.depuis = fenetre.find((h) => h.p === p)!.t;
+        break;
+      }
     }
     if (points && angle > REGLAGES.angleAllongeFranc) this.dernierCouche = now;
     this.mouvementsAnormaux(avant, now, points, angle);
 
-    this.surMesure({ posture: this.stable, brute, points, mouvement: this.energie, agitation, angle });
+    const brusque = this.stable === 'au_sol' && now - this.brusqueA < 4000;
+    this.surMesure({ posture: this.stable, brute, points, mouvement: this.energie, agitation, angle, brusque });
   }
 
   /**

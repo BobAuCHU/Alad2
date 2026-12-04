@@ -285,6 +285,8 @@ export interface MesureBoitier {
   agitation: boolean;
   /** Position au sol décrite par le capteur. */
   position?: string;
+  /** Arrivée au sol après une descente brusque des hanches (chute, même depuis le lit). */
+  brusque?: boolean;
 }
 
 export interface MouvementBoitier {

@@ -484,6 +484,9 @@ function Bandeau({ alertes, patients, maintenant, onVoir }: { alertes: Chambre[]
   );
 }
 
+/** Ce que voit le capteur du boîtier, en direct (même avant la mise en surveillance). */
+const POSTURE_CAPTEUR: Record<Chambre['posture'], string> = { absent: 'personne', allongee: 'couché', assise: 'assis', debout: 'debout', au_sol: 'au sol' };
+
 // ───────────────────────── Tuile d'une chambre ─────────────────────────
 
 function Tuile({ c, p, choisie, maintenant, onChoisir }: { c: Chambre; p?: Patient; choisie: boolean; maintenant: number; onChoisir: () => void }) {
@@ -650,6 +653,7 @@ function Direct({ c, p, maintenant }: { c: Chambre; p?: Patient; maintenant: num
           <span>
             {c.intention ? `Motif : ${LIBELLE_INTENTION[c.intention]}` : c.boitier ? (c.arme ? 'Surveillance active' : 'Boîtier en attente du patient couché') : 'Pas de boîtier connecté'}
             {c.lumiere ? ' · lumière allumée' : ''}
+            {c.boitier && !c.visite && c.posture !== 'absent' ? ` · capteur : ${POSTURE_CAPTEUR[c.posture]}` : ''}
           </span>
         </div>
         {c.boitier && (

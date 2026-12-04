@@ -57,13 +57,20 @@ io.on('connection', (socket) => {
   let poste: string | null = null;
 
   // ── Boîtier (simulé sur un PC) : il ne reçoit et n'agit que sur sa propre chambre ──
-  socket.on('boitier:hello', (d: { chambre: string }) => {
+  const presenterBoitier = (chambre: unknown) => {
+    const n = num(String(chambre ?? ''));
+    if (n === chambreBoitier) return socket.emit('boitier:vue', clinique.vueBoitier(n));
     if (chambreBoitier) socket.leave(`boitier:${chambreBoitier}`);
-    chambreBoitier = num(d?.chambre);
-    socket.join(`boitier:${chambreBoitier}`);
-    clinique.boitierConnecte(chambreBoitier, true);
-    socket.emit('boitier:vue', clinique.vueBoitier(chambreBoitier));
-  });
+    chambreBoitier = n;
+    socket.join(`boitier:${n}`);
+    clinique.boitierConnecte(n, true);
+    socket.emit('boitier:vue', clinique.vueBoitier(n));
+  };
+  // La chambre peut être annoncée dès la poignée de main : les messages envoyés juste après une reconnexion
+  // (avant boitier:hello) ne sont alors plus perdus.
+  const auth = socket.handshake.auth as { chambre?: unknown } | undefined;
+  if (typeof auth?.chambre === 'string') presenterBoitier(auth.chambre);
+  socket.on('boitier:hello', (d: { chambre: string }) => presenterBoitier(d?.chambre));
   // Le numéro de chambre envoyé par le boîtier est ignoré : seul compte celui annoncé par hello.
   const boitier =
     <T>(f: (d: T, chambre: string) => void) =>
@@ -72,7 +79,7 @@ io.on('connection', (socket) => {
     };
   socket.on(
     'boitier:mesure',
-    boitier((m: MesureBoitier, n) => m && POSTURES.includes(m.posture) && clinique.mesure({ chambre: n, posture: m.posture, agitation: !!m.agitation, position: m.position && texte(m.position, 80) })),
+    boitier((m: MesureBoitier, n) => m && POSTURES.includes(m.posture) && clinique.mesure({ chambre: n, posture: m.posture, agitation: !!m.agitation, position: m.position && texte(m.position, 80), brusque: !!m.brusque })),
   );
   socket.on('boitier:parole', boitier((d: { texte: string }, n) => clinique.parole(n, texte(d?.texte, 300))));
   socket.on('boitier:silence', boitier((d: { id: number }, n) => clinique.silence(n, Number(d?.id))));
