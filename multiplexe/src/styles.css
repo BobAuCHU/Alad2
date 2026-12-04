@@ -51,6 +51,7 @@ html.html-mx, html.html-mx body { overflow: hidden; }
   font-size: 1.1rem;
 }
 .mx-outils button:hover { background: rgba(255, 255, 255, 0.16); }
+.mx-outils button.actif { background: #fff; color: var(--marine); border-color: #fff; font-weight: 700; }
 .mx-outils button.confirmer { background: var(--rouge); border-color: var(--rouge); font-size: 0.95rem; font-weight: 700; }
 .mx-co { font-size: 1.2rem; padding: 0 0.3rem; }
 .mx-co.ok { color: #7fe0b0; }
@@ -111,11 +112,13 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 /* Corps */
 .mx-corps {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.2rem;
   padding: 1.2rem 1.6rem 1.4rem;
   min-height: 0;
 }
+/* Fiche ouverte : la grille des chambres se partage la largeur avec la fiche. */
+.mx-corps.avec-fiche { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
 
 
 .btn-leger {
@@ -171,6 +174,8 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .fiche-entete.a-rouge { border-left-color: var(--rouge); }
 .fiche-ch { font-size: 2.6rem; font-weight: 800; color: var(--marine); line-height: 0.95; letter-spacing: -0.04em; }
 .fiche-ch small { display: block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; color: var(--encre-3); text-transform: uppercase; }
+.fiche-fermer { border: 0; background: var(--surface-2); border-radius: 0.6rem; padding: 0.4rem 0.55rem; font-size: 1.1rem; color: var(--encre-2); }
+.fiche-fermer:hover { background: var(--ligne); color: var(--encre); }
 .fiche-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fiche-id strong { font-size: 1.5rem; letter-spacing: -0.02em; }
 .fiche-id span { color: var(--encre-2); font-size: 0.95rem; }

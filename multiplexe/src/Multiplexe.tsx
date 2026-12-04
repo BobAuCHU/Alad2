@@ -36,7 +36,30 @@ const RANG: Record<CouleurAlerte, number> = { jaune: 1, orange: 2, rouge: 3 };
 const nomPatient = (p?: Patient) => (p ? `${p.civilite} ${p.prenom} ${p.nom}` : '');
 
 type Onglet = 'direct' | 'ia' | 'dossier' | 'soignants' | 'nuit' | 'acces';
-type Filtre = 'toutes' | 'alerte' | 'haut' | string;
+type Filtre = 'suivi' | 'toutes' | 'alerte' | 'haut' | 'echanges' | string;
+
+/** A eu un échange avec Alad’2 cette nuit (réplique ou demande du patient). */
+const aEchange = (c: Chambre) => c.dialogue.length > 0 || c.intentionsNuit.length > 0;
+/** Chambre à suivre : alerte en cours, risque haut, ou échange avec Alad’2. C'est le filtre affiché par défaut. */
+const aSuivre = (c: Chambre) => !!c.alerte || c.risque.niveau === 'haut' || aEchange(c);
+
+/** Chambres visibles pour un filtre donné. */
+function filtrer(chambres: Chambre[], patients: Patient[], filtre: Filtre): Chambre[] {
+  switch (filtre) {
+    case 'toutes':
+      return chambres;
+    case 'suivi':
+      return chambres.filter(aSuivre);
+    case 'alerte':
+      return chambres.filter((c) => !!c.alerte);
+    case 'haut':
+      return chambres.filter((c) => c.risque.niveau === 'haut');
+    case 'echanges':
+      return chambres.filter(aEchange);
+    default:
+      return chambres.filter((c) => patients.find((p) => p.id === c.patientId)?.secteur === filtre);
+  }
+}
 
 /** Chambre en alerte la plus urgente (rouge non prise en charge d'abord). */
 function plusUrgente(chambres: Chambre[]): Chambre | undefined {
@@ -85,7 +108,9 @@ export default function Multiplexe() {
   const { etat, connecte } = useEtat();
   const [sel, setSel] = useState('01');
   const [onglet, setOnglet] = useState<Onglet>('direct');
-  const [filtre, setFiltre] = useState<Filtre>('toutes');
+  const [filtre, setFiltre] = useState<Filtre>('suivi');
+  // La fiche de la chambre est fermée par défaut : on l'ouvre avec un clic sur une chambre ou le bouton « Fiche ».
+  const [ficheOuverte, setFicheOuverte] = useState(false);
   const [sonActif, setSonActif] = useState(dejaActive());
   const [muet, setMuet] = useState(false);
   const plein = usePleinEcran();
@@ -149,10 +174,11 @@ export default function Multiplexe() {
   useEffect(() => volume(muet ? 0 : 0.9), [muet]);
 
   // Traçabilité : chaque ouverture d'un onglet du dossier est inscrite au registre des accès de la chambre.
+  // Seulement si la fiche est réellement affichée : une fiche fermée n'est pas consultée.
   const charge = !!etat;
   useEffect(() => {
-    if (charge && onglet in ONGLETS_TRACES) infirmiere.consultation(sel, onglet as OngletTrace);
-  }, [charge, sel, onglet]);
+    if (charge && ficheOuverte && onglet in ONGLETS_TRACES) infirmiere.consultation(sel, onglet as OngletTrace);
+  }, [charge, ficheOuverte, sel, onglet]);
 
   // ───────── Clavier ─────────
   const dernierR = useRef(0);
@@ -162,13 +188,21 @@ export default function Multiplexe() {
       if (dansUnChamp(e) || e.metaKey || e.ctrlKey || e.altKey || !etat) return;
       const u = plusUrgente(etat.chambres);
       const k = e.key.toLowerCase();
-      const nums = etat.chambres.map((c) => c.numero);
       if (k === ' ' && u && !u.soignantEnRoute) infirmiere.jyvais(u.numero);
       else if (k === 'p' && u) infirmiere.priseEnCharge(u.numero);
       else if (k === 'f') plein.basculer();
       else if (k === 'm') setMuet((m) => !m);
-      else if (k === 'arrowright' || k === 'arrowleft') setSel((s) => nums[(nums.indexOf(s) + (k === 'arrowright' ? 1 : -1) + nums.length) % nums.length]);
-      else if (k === 'r') {
+      else if (k === 'i') setFicheOuverte((o) => !o);
+      else if (k === 'escape' && ficheOuverte) setFicheOuverte(false);
+      else if (k === 'arrowright' || k === 'arrowleft') {
+        // Les flèches ne parcourent que les chambres affichées par le filtre.
+        const nums = filtrer(etat.chambres, etat.patients, filtre).map((c) => c.numero);
+        if (nums.length)
+          setSel((s) => {
+            const i = nums.indexOf(s);
+            return nums[i < 0 ? 0 : (i + (k === 'arrowright' ? 1 : -1) + nums.length) % nums.length];
+          });
+      } else if (k === 'r') {
         if (Date.now() - dernierR.current < 1000) infirmiere.reset();
         dernierR.current = Date.now();
       } else return;
@@ -176,7 +210,7 @@ export default function Multiplexe() {
     };
     window.addEventListener('keydown', surTouche);
     return () => window.removeEventListener('keydown', surTouche);
-  }, [plein]);
+  }, [plein, filtre, ficheOuverte]);
 
   if (!etat) {
     return (
@@ -191,14 +225,17 @@ export default function Multiplexe() {
   const patient = etat.patients.find((p) => p.id === chambre.patientId);
   const alertes = enAlerte(etat.chambres);
   const secteurs = [...new Set(etat.patients.map((p) => p.secteur))].sort();
-  const secteurDe = (c: Chambre) => etat.patients.find((p) => p.id === c.patientId)?.secteur;
-  const visibles = etat.chambres.filter((c) =>
-    filtre === 'toutes' ? true : filtre === 'alerte' ? !!c.alerte : filtre === 'haut' ? c.risque.niveau === 'haut' || !!c.alerte : secteurDe(c) === filtre,
-  );
-  const colonnes = visibles.length > 20 ? 5 : visibles.length > 9 ? 4 : visibles.length > 4 ? 3 : 2;
-  const voir = (n: string) => {
-    setSel(n);
+  const visibles = filtrer(etat.chambres, etat.patients, filtre);
+  const compte = (f: Filtre) => filtrer(etat.chambres, etat.patients, f).length;
+  // Sans la fiche, la grille a toute la largeur : on y met davantage de colonnes.
+  const n = visibles.length;
+  const colonnes = ficheOuverte
+    ? n > 20 ? 5 : n > 9 ? 4 : n > 4 ? 3 : 2
+    : n > 24 ? 6 : n > 12 ? 5 : n > 6 ? 4 : n > 2 ? 3 : 2;
+  const voir = (num: string) => {
+    setSel(num);
     setOnglet('direct');
+    setFicheOuverte(true);
   };
 
   return (
@@ -242,6 +279,9 @@ export default function Multiplexe() {
           <button onClick={() => setMuet((m) => !m)} title="Son (M)">
             <Icone nom={muet ? 'silence' : 'hautparleur'} />
           </button>
+          <button className={ficheOuverte ? 'actif' : ''} onClick={() => setFicheOuverte((o) => !o)} aria-pressed={ficheOuverte} title="Fiche de la chambre (I)">
+            <Icone nom="dossier" /> Fiche
+          </button>
           <button onClick={plein.basculer} title="Plein écran (F)">
             <Icone nom={plein.actif ? 'reduire' : 'pleinecran'} />
           </button>
@@ -251,15 +291,17 @@ export default function Multiplexe() {
 
       <Bandeau alertes={alertes} patients={etat.patients} maintenant={maintenant} onVoir={voir} />
 
-      <main className="mx-corps">
+      <main className={`mx-corps ${ficheOuverte ? 'avec-fiche' : ''}`}>
         <section className="mx-gauche">
           <nav className="mx-filtres" aria-label="Filtrer les chambres">
             <Icone nom="filtre" />
             {(
               [
+                ['suivi', `À suivre · ${compte('suivi')}`],
                 ['toutes', `Toutes · ${etat.chambres.length}`],
                 ['alerte', `En alerte · ${alertes.length}`],
-                ['haut', `Risque haut · ${etat.chambres.filter((c) => c.risque.niveau === 'haut').length}`],
+                ['haut', `Risque haut · ${compte('haut')}`],
+                ['echanges', `Échanges Alad’2 · ${compte('echanges')}`],
                 ...secteurs.map((s) => [s, s.replace('Secteur non renseigné', 'Sans secteur')]),
               ] as [Filtre, string][]
             ).map(([id, label]) => (
@@ -269,7 +311,9 @@ export default function Multiplexe() {
             ))}
           </nav>
           <div className="mx-plan" style={{ gridTemplateColumns: `repeat(${colonnes}, minmax(0, 1fr))` }}>
-            {visibles.length === 0 && <p className="vide">Aucune chambre dans ce filtre.</p>}
+            {visibles.length === 0 && (
+              <p className="vide">{filtre === 'suivi' ? 'Aucune chambre à suivre : tout est calme.' : 'Aucune chambre dans ce filtre.'}</p>
+            )}
             {visibles.map((c) => (
               <Tuile
                 key={c.numero}
@@ -277,42 +321,47 @@ export default function Multiplexe() {
                 p={etat.patients.find((p) => p.id === c.patientId)}
                 choisie={c.numero === chambre.numero}
                 maintenant={maintenant}
-                onChoisir={() => setSel(c.numero)}
+                onChoisir={() => {
+                  setSel(c.numero);
+                  setFicheOuverte(true);
+                }}
               />
             ))}
           </div>
         </section>
 
-        <aside className="mx-fiche">
-          <FicheEntete c={chambre} p={patient} maintenant={maintenant} onParler={() => setOnglet('direct')} />
-          <nav className="mx-onglets">
-            {(
-              [
-                ['direct', 'dialogue', 'En direct'],
-                ['ia', 'ia', 'Analyse IA'],
-                ['dossier', 'dossier', 'Dossier'],
-                ['soignants', 'note', 'Soignants'],
-                ['nuit', 'historique', 'Nuit'],
-                ['acces', 'bouclier', 'Accès'],
-              ] as [Onglet, string, string][]
-            ).map(([id, ic, label]) => (
-              <button key={id} className={onglet === id ? 'actif' : ''} onClick={() => setOnglet(id)}>
-                <Icone nom={ic} /> {label}
-                {id === 'soignants' && chambre.notes.length > 0 && <i>{chambre.notes.length}</i>}
-                {id === 'ia' && chambre.mouvements.length > 0 && <i className="orange">{chambre.mouvements.length}</i>}
-                {id === 'nuit' && chambre.chutes.length > 0 && <i className="rouge">{chambre.chutes.length}</i>}
-              </button>
-            ))}
-          </nav>
-          <div className="mx-fiche-corps">
-            {onglet === 'direct' && <Direct c={chambre} p={patient} maintenant={maintenant} />}
-            {onglet === 'ia' && <AnalyseIA c={chambre} />}
-            {onglet === 'dossier' && patient && <DossierVue c={chambre} p={patient} dataset={etat.dataset} />}
-            {onglet === 'soignants' && <Soignants c={chambre} />}
-            {onglet === 'nuit' && <Nuit c={chambre} />}
-            {onglet === 'acces' && <Acces c={chambre} />}
-          </div>
-        </aside>
+        {ficheOuverte && (
+          <aside className="mx-fiche">
+            <FicheEntete c={chambre} p={patient} maintenant={maintenant} onParler={() => setOnglet('direct')} onFermer={() => setFicheOuverte(false)} />
+            <nav className="mx-onglets">
+              {(
+                [
+                  ['direct', 'dialogue', 'En direct'],
+                  ['ia', 'ia', 'Analyse IA'],
+                  ['dossier', 'dossier', 'Dossier'],
+                  ['soignants', 'note', 'Soignants'],
+                  ['nuit', 'historique', 'Nuit'],
+                  ['acces', 'bouclier', 'Accès'],
+                ] as [Onglet, string, string][]
+              ).map(([id, ic, label]) => (
+                <button key={id} className={onglet === id ? 'actif' : ''} onClick={() => setOnglet(id)}>
+                  <Icone nom={ic} /> {label}
+                  {id === 'soignants' && chambre.notes.length > 0 && <i>{chambre.notes.length}</i>}
+                  {id === 'ia' && chambre.mouvements.length > 0 && <i className="orange">{chambre.mouvements.length}</i>}
+                  {id === 'nuit' && chambre.chutes.length > 0 && <i className="rouge">{chambre.chutes.length}</i>}
+                </button>
+              ))}
+            </nav>
+            <div className="mx-fiche-corps">
+              {onglet === 'direct' && <Direct c={chambre} p={patient} maintenant={maintenant} />}
+              {onglet === 'ia' && <AnalyseIA c={chambre} />}
+              {onglet === 'dossier' && patient && <DossierVue c={chambre} p={patient} dataset={etat.dataset} />}
+              {onglet === 'soignants' && <Soignants c={chambre} />}
+              {onglet === 'nuit' && <Nuit c={chambre} />}
+              {onglet === 'acces' && <Acces c={chambre} />}
+            </div>
+          </aside>
+        )}
       </main>
 
       <Notifications etat={etat} maintenant={maintenant} onVoir={voir} />
@@ -546,7 +595,7 @@ function Notifications({ etat, maintenant, onVoir }: { etat: EtatGlobal; mainten
 
 // ───────────────────────── Fiche (tableau de bord d'une chambre) ─────────────────────────
 
-function FicheEntete({ c, p, maintenant, onParler }: { c: Chambre; p?: Patient; maintenant: number; onParler: () => void }) {
+function FicheEntete({ c, p, maintenant, onParler, onFermer }: { c: Chambre; p?: Patient; maintenant: number; onParler: () => void; onFermer: () => void }) {
   return (
     <div className={`fiche-entete ${c.alerte ? `a-${c.alerte}` : ''}`}>
       <div className="fiche-haut">
@@ -561,6 +610,9 @@ function FicheEntete({ c, p, maintenant, onParler }: { c: Chambre; p?: Patient; 
           </span>
         </div>
         <span className={`risque gros r-${c.risque.niveau}`}>{RISQUE[c.risque.niveau]}</span>
+        <button className="fiche-fermer" onClick={onFermer} title="Fermer la fiche (Échap)" aria-label="Fermer la fiche">
+          <Icone nom="fermer" />
+        </button>
       </div>
       <div className="fiche-actions">
         {c.alerte && <IconesAlerte c={c} taille="s" />}
