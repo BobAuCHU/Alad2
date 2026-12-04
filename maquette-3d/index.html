@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boîtier Alad’2</title>
+<script>
+  // Mode intégré dans la présentation (?embed=1) : posé avant le CSS pour éviter un flash.
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.dataset.embed = '1';
+</script>
+<style>
+@font-face {
+  font-family: 'Inter Alad';
+  src: url('../dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* VOICE: calme, clinique, produit de chevet — peu de couleurs, beaucoup d'air.
+   IDEA: la fiche produit d'un objet posé au mur, au-dessus du lit, la nuit.
+   PICTURE: le boîtier en 3D sur son mur, qu'on tourne et qu'on fait changer d'état.
+   COLOUR and TYPE: couleurs de l'appli (marine, ambre, sarcelle, rouge alerte) ; Inter, embarquée localement.
+   LAYOUT: titre, puis la scène 3D large avec les états à côté, puis les composants. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#edf2f6,#0b1822);--ink:light-dark(#0f2233,#e4edf4);--mute:light-dark(#4c6476,#93a9ba);
+  --card:light-dark(#ffffff,#112433);--line:light-dark(#d4dee7,#1f3546);
+  --marine:#10324a;--ambre:#ffc56b;--sarcelle:#2aa198;--rouge:#d7263d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Inter Alad',Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2{font-family:'Inter Alad',Inter,system-ui,sans-serif;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:700}
+h2{font-size:20px;line-height:1.2;font-weight:600}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tete{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:end;justify-content:space-between;padding-bottom:0}
+.tete p{margin:0;max-width:60ch;color:var(--mute)}
+.scene{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.fig{position:relative;min-height:460px;border-radius:18px;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 30%,#1b4566 0%,#0d2638 55%,#07141e 100%)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+.fig>canvas:active{cursor:grabbing}
+.aide{position:absolute;left:14px;bottom:12px;color:#b9cddc;font-size:13px;pointer-events:none}
+.attente{position:absolute;inset:0;display:grid;place-items:center;color:#b9cddc;font-size:14px}
+.panneau{display:flex;flex-direction:column;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.etats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.etats button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);
+  font:500 15px/1.2 'Inter Alad',Inter,system-ui,sans-serif;display:flex;gap:8px;align-items:center;padding:0 12px;cursor:pointer}
+.etats button i{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c)}
+.etats button[aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.etats button:focus-visible,.vue button:focus-visible{outline:3px solid var(--sarcelle);outline-offset:2px}
+.legende{margin:0;min-height:4.7em}
+.legende b{display:block;font-weight:600}
+.vue{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.vue button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 14px 'Inter Alad',Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px 28px;margin:16px 0 0;padding:0;list-style:none}
+.parts li{border-top:1px solid var(--line);padding-top:10px}
+.parts b{display:block;font-weight:600}
+.parts span{color:var(--mute);font-size:15px}
+.note{color:var(--mute);font-size:13px;margin:18px 0 0}
+.cotes{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:860px){.scene{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}}
+@media(max-width:600px){.fig{min-height:320px}}
+
+/* ── Mode intégré dans la présentation (?embed=1) ── */
+:root[data-embed="1"]{color-scheme:dark;--bg:#0b1726;--ink:#e4edf4;--mute:#93a9ba;--card:#112433;--line:#1f3546}
+:root[data-embed="1"] body{overflow:hidden;background:#07141e}
+:root[data-embed="1"] .band.tete,
+:root[data-embed="1"] main > .wrap > h2,
+:root[data-embed="1"] .parts,
+:root[data-embed="1"] .note{display:none}
+:root[data-embed="1"] main.band{padding:0;height:100vh}
+:root[data-embed="1"] .wrap{max-width:none;height:100%}
+:root[data-embed="1"] .scene{position:relative;display:block;height:100%}
+:root[data-embed="1"] .fig{height:100%;min-height:0;border-radius:12px;
+  background:radial-gradient(ellipse at 50% 35%,#17304a 0%,#0b1726 80%)}
+:root[data-embed="1"] .aide{top:10px;bottom:auto;left:12px;font-size:12px}
+:root[data-embed="1"] .panneau{position:absolute;left:8px;right:8px;bottom:8px;display:block;padding:6px;
+  background:rgba(7,20,30,.72);border:1px solid rgba(255,255,255,.1);border-radius:10px;backdrop-filter:blur(6px)}
+:root[data-embed="1"] .panneau h2,
+:root[data-embed="1"] .panneau .legende,
+:root[data-embed="1"] .panneau .vue{display:none}
+:root[data-embed="1"] .etats{display:flex;flex-wrap:wrap;gap:4px}
+:root[data-embed="1"] .etats button{min-height:32px;padding:0 9px;border-radius:8px;font-size:12px;gap:5px}
+:root[data-embed="1"] .etats button i{width:9px;height:9px}
+:root[data-embed="1"] .attente{font-size:12px}
+</style>
+</head>
+<body>
+<header class="band tete"><div class="wrap" style="width:100%;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:end;justify-content:space-between">
+  <h1>Boîtier Alad’2</h1>
+  <p>Posé au mur au-dessus du lit. Il voit sans filmer (radar 60 GHz), parle et écoute le patient, et éclaire le chemin vers les toilettes.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <section class="scene">
+    <div class="fig" id="fig"><div class="attente" id="attente">Chargement de la maquette 3D…</div><span class="aide">Glisser pour tourner · molette ou pincer pour zoomer</span></div>
+    <aside class="panneau">
+      <h2>États du boîtier</h2>
+      <div class="etats" id="etats"></div>
+      <p class="legende" id="legende" aria-live="polite"></p>
+      <div class="vue">
+        <button id="face" type="button">Vue de face</button>
+        <button id="profil" type="button">Vue de profil</button>
+        <button id="dessous" type="button">Vue de dessous</button>
+      </div>
+    </aside>
+  </section>
+
+  <h2 style="margin-top:36px">Ce qu’il y a dedans</h2>
+  <ul class="parts" id="parts"></ul>
+  <p class="note">Maquette de principe : formes, cotes (<span class="cotes">16 × 10 × 5,5 cm</span>) et composants sont indicatifs, à valider avec l’équipe produit.</p>
+</div></main>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script>
+{
+const ETATS = [
+  { id: 'veille', nom: 'Veille', c: '#6f8aa3', titre: 'Veille de nuit', texte: 'Le radar suit la posture et la respiration. Lumière presque éteinte pour ne pas gêner le sommeil.' },
+  { id: 'parle', nom: 'Parle', c: '#ffc56b', titre: 'Alad’2 parle', texte: '« Restez assis, l’infirmière arrive. » La lumière pulse au rythme de la voix.' },
+  { id: 'ecoute', nom: 'Écoute', c: '#2aa198', titre: 'Alad’2 écoute', texte: 'Le patient répond (« j’ai soif », « toilettes »). Reconnaissance vocale sur l’appareil, rien n’est envoyé en ligne.' },
+  { id: 'chemin', nom: 'Chemin lumineux', c: '#ffd89a', titre: 'Chemin lumineux', texte: 'Patient debout : la bande du dessous éclaire le sol vers les toilettes, sans éblouir.' },
+  { id: 'alerte', nom: 'Chute', c: '#d7263d', titre: 'Chute détectée', texte: 'Alerte rouge au poste infirmier. « Ne bougez pas, quelqu’un arrive. »' },
+  { id: 'visite', nom: 'Visite', c: '#6f8aa3', titre: 'Mode visite', texte: 'Volet fermé, capteur coupé : rien n’est analysé, rien n’est transmis.' },
+];
+const PARTS = [
+  ['Radar 60 GHz', 'Fenêtre en haut. Détecte présence, posture, chute et respiration, sans aucune image (type Seeed MR60BHA2).'],
+  ['Haut-parleur', 'Derrière la grille en tissu. Voix d’Alad’2 et messages de l’infirmière.'],
+  ['Deux micros', 'De part et d’autre du radar, pour la réponse du patient.'],
+  ['Bande lumineuse avant', 'Couleur selon l’état : veille, parle, écoute, alerte.'],
+  ['Bande lumineuse dessous', 'Chemin lumineux vers le sol la nuit.'],
+  ['Raspberry Pi 5 + Wi-Fi', 'Relie le boîtier au multiplexe du poste infirmier.'],
+  ['Voyant d’état', 'Petit point à droite du radar : branché, connecté, hors ligne.'],
+  ['Fixation murale', 'Platine vissée au-dessus de la tête de lit, câble secteur par l’arrière.'],
+];
+const $ = (id) => document.getElementById(id);
+const EMBED = document.documentElement.dataset.embed === '1';
+$('parts').innerHTML = PARTS.map(([n, t]) => `<li><b>${n}</b><span>${t}</span></li>`).join('');
+let etat = 'veille';
+const dessinerEtats = () => {
+  $('etats').innerHTML = ETATS.map((e) => `<button type="button" data-id="${e.id}" style="--c:${e.c}" aria-pressed="${e.id === etat}" title="${e.texte.replace(/"/g, '&quot;')}"><i></i>${e.nom}</button>`).join('');
+  const e = ETATS.find((x) => x.id === etat);
+  $('legende').innerHTML = `<b>${e.titre}</b>${e.texte}`;
+};
+dessinerEtats();
+$('etats').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (b) { etat = b.dataset.id; dessinerEtats(); }
+});
+
+// Intégrée dans la présentation : les flèches pilotent le deck, pas l'iframe.
+if (EMBED) {
+  addEventListener('keydown', (e) => {
+    const pas = { ArrowRight: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, PageUp: -1 }[e.key];
+    if (pas) { e.preventDefault(); parent.postMessage({ alad2: 'nav', delta: pas }, '*'); }
+    else if (e.key === 'Home') { e.preventDefault(); parent.postMessage({ alad2: 'nav', to: 0 }, '*'); }
+    else if (e.key === 'End') { e.preventDefault(); parent.postMessage({ alad2: 'nav', to: -1 }, '*'); }
+  });
+}
+
+const fig = $('fig');
+if (!window.THREE || !THREE.OrbitControls) {
+  fig.innerHTML = '<img src="../hardware/rendus/galet-34.png" alt="Boîtier Alad’2" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:24px">';
+} else {
+  $('attente').remove();
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  fig.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.minDistance = 2.2; controls.maxDistance = 7;
+  controls.minAzimuthAngle = -1.35; controls.maxAzimuthAngle = 1.35;
+  controls.minPolarAngle = 0.5; controls.maxPolarAngle = 2.5;
+  controls.target.set(0, 0, 0);
+  let touche = false;
+  controls.addEventListener('start', () => (touche = true));
+  const placer = (az, el, d = EMBED ? 2.8 : 4) => { camera.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d); controls.update(); };
+  placer(-0.45, 0.18);
+  $('face').onclick = () => { touche = true; placer(0, 0.05); };
+  $('profil').onclick = () => { touche = true; placer(1.3, 0.1); };
+  $('dessous').onclick = () => { touche = true; placer(0.25, -0.95, 3.6); };
+
+  scene.add(new THREE.HemisphereLight(0xdfeaf3, 0x0b1a26, 0.75));
+  const cle = new THREE.DirectionalLight(0xffffff, 0.9); cle.position.set(-2, 3, 4); scene.add(cle);
+  const contre = new THREE.DirectionalLight(0x7fb6e0, 0.35); contre.position.set(3, 1, -1); scene.add(contre);
+
+  // Mur
+  const mur = new THREE.Mesh(new THREE.PlaneGeometry(14, 10), new THREE.MeshStandardMaterial({ color: 0x0f2333, roughness: 0.95 }));
+  mur.position.z = -0.32; scene.add(mur);
+
+  // Le galet : un ellipsoïde ; chaque élément de façade est un morceau de la même surface, légèrement décollé.
+  const R = { x: 0.8, y: 0.5, z: 0.28 };
+  const morceau = (phi0, phiL, th0, thL, gonfle, mat) => {
+    const g = new THREE.SphereGeometry(1, 96, 64, Math.PI / 2 - phi0 - phiL / 2 + phi0, phiL, th0, thL);
+    const m = new THREE.Mesh(g, mat);
+    m.scale.set(R.x * gonfle, R.y * gonfle, R.z * gonfle);
+    return m;
+  };
+  const coque = new THREE.Group(); scene.add(coque);
+  coque.add(morceau(0, Math.PI * 2, 0, Math.PI, 1, new THREE.MeshStandardMaterial({ color: 0xf1f4f6, roughness: 0.42 })));
+
+  // Grille en tissu (texture de trous de haut-parleur)
+  const tc = document.createElement('canvas'); tc.width = 512; tc.height = 256;
+  const cx = tc.getContext('2d'); cx.fillStyle = '#163d58'; cx.fillRect(0, 0, 512, 256); cx.fillStyle = '#0b2232';
+  for (let y = 10; y < 256; y += 14) for (let x = (y / 14) % 2 ? 10 : 17; x < 512; x += 14) { cx.beginPath(); cx.arc(x, y, 3.2, 0, 7); cx.fill(); }
+  const tissu = new THREE.CanvasTexture(tc); tissu.encoding = THREE.sRGBEncoding;
+  coque.add(morceau(0, 1.5, Math.PI / 2 - 0.42, 0.98, 1.006, new THREE.MeshStandardMaterial({ map: tissu, roughness: 0.95 })));
+
+  // Fenêtre radar, micros, voyant
+  coque.add(morceau(0, 0.42, Math.PI / 2 - 0.78, 0.2, 1.008, new THREE.MeshStandardMaterial({ color: 0x0a1822, roughness: 0.12, metalness: 0.2 })));
+  const point = (couleur, x, y, r) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.4, emissive: couleur, emissiveIntensity: 0 }));
+    const z = R.z * Math.sqrt(Math.max(0, 1 - (x / R.x) ** 2 - (y / R.y) ** 2)) + 0.002;
+    m.position.set(x, y, z); coque.add(m); return m;
+  };
+  point(0x1c2a33, -0.3, 0.32, 0.012); point(0x1c2a33, 0.3, 0.32, 0.012);
+  const voyant = point(0x2aa198, 0.25, 0.345, 0.014);
+
+  // Bandes lumineuses (avant et dessous)
+  const matAvant = new THREE.MeshStandardMaterial({ color: 0x223744, emissive: 0xffc56b, emissiveIntensity: 0.2, roughness: 0.3 });
+  coque.add(morceau(0, 1.3, Math.PI / 2 + 0.6, 0.07, 1.01, matAvant));
+  const matDessous = new THREE.MeshStandardMaterial({ color: 0x223744, emissive: 0xffd89a, emissiveIntensity: 0, roughness: 0.3 });
+  coque.add(morceau(0, 2.2, Math.PI - 0.55, 0.12, 1.004, matDessous));
+
+  // Halos (lumière diffuse)
+  const tache = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(0.35, 'rgba(255,255,255,0.35)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const halo = (w, h) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tache, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc56b, opacity: 0 })); scene.add(m); return m; };
+  const haloMur = halo(3.6, 2.6); haloMur.position.set(0, -0.05, -0.31);
+  const haloAvant = halo(1.6, 0.5); haloAvant.position.set(0, -0.3, 0.26);
+  const chemin = halo(2.2, 4.2); chemin.position.set(0, -2.2, -0.3);
+  const lampe = new THREE.PointLight(0xffc56b, 0, 3); lampe.position.set(0, -0.2, 0.6); scene.add(lampe);
+
+  const taille = () => { const w = fig.clientWidth, h = fig.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(taille); ro.observe(fig); taille();
+
+  const couleur = new THREE.Color();
+  const anime = (t) => {
+    t /= 1000;
+    const e = ETATS.find((x) => x.id === etat);
+    couleur.set(etat === 'veille' ? '#ffc56b' : e.c);
+    const onde = calme ? 0.8 : etat === 'parle' ? 0.6 + 0.4 * Math.abs(Math.sin(t * 6)) * (0.6 + 0.4 * Math.sin(t * 2.3)) : etat === 'ecoute' ? 0.65 + 0.35 * Math.sin(t * 2.4) : etat === 'alerte' ? (Math.sin(t * 9) > 0 ? 1 : 0.15) : 1;
+    const force = { veille: 0.18, parle: 1.3, ecoute: 1.1, chemin: 0.35, alerte: 1.5, visite: 0 }[etat] * onde;
+    matAvant.emissive.copy(couleur); matAvant.emissiveIntensity = force;
+    haloAvant.material.color.copy(couleur); haloAvant.material.opacity = Math.min(1, force * 0.55);
+    haloMur.material.color.copy(couleur); haloMur.material.opacity = Math.min(0.8, force * 0.32);
+    lampe.color.copy(couleur); lampe.intensity = force * 0.6;
+    const bas = etat === 'chemin' ? 1 : 0;
+    matDessous.emissiveIntensity += (bas * 1.4 - matDessous.emissiveIntensity) * 0.08;
+    chemin.material.color.set('#ffd89a'); chemin.material.opacity += (bas * 0.75 - chemin.material.opacity) * 0.08;
+    voyant.material.emissiveIntensity = etat === 'alerte' || etat === 'visite' ? 0 : 0.9;
+    voyant.material.emissive.set(etat === 'alerte' ? '#d7263d' : '#2aa198');
+    if (!touche && !calme) placer(-0.45 * Math.cos(t * 0.35), 0.18 + 0.06 * Math.sin(t * 0.5));
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(anime);
+  };
+  requestAnimationFrame(anime);
+}
+}
+</script>
+</body>
+</html>

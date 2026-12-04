@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10324a" />
+  <link rel="icon" href="multiplexe/public/favicon.svg" type="image/svg+xml" />
+  <title>Alad’2 · Présentation hackathon</title>
+  <style>
+    /* Police Inter embarquée par l'app (dist/assets) */
+    @font-face {
+      font-family: 'Inter Alad';
+      src: url('dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2') format('woff2');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    /* ───────── Tokens : repris de ui/base.css ───────── */
+    :root {
+      --fond: #edf2f6;
+      --surface: #ffffff;
+      --surface-2: #f4f7fa;
+      --encre: #0f2233;
+      --encre-2: #4a5d70;
+      --encre-3: #8496a8;
+      --ligne: #d9e2ea;
+      --marine: #10324a;
+      --marine-2: #174463;
+      --sarcelle: #2aa198;
+      --sarcelle-fond: #ddf3f0;
+      --ambre: #ffc56b;
+      --jaune: #f2c400;
+      --jaune-encre: #7a5c00;
+      --jaune-fond: #fff7d1;
+      --orange: #e8740c;
+      --orange-encre: #9a4700;
+      --orange-fond: #ffefdc;
+      --rouge: #d7263d;
+      --rouge-encre: #a3142a;
+      --rouge-fond: #fde7ea;
+      --vert: #1d8f5a;
+      --vert-fond: #e1f4ea;
+      --bleu: #1f6feb;
+      --bleu-fond: #e5eeff;
+      --violet-fond: #efe6ff;
+      --violet: #5a32b0;
+      --rayon: 0.9rem;
+      --ombre: 0 1px 2px rgba(15, 34, 51, 0.05), 0 4px 14px rgba(15, 34, 51, 0.07);
+    }
+
+    /* 1 rem proportionnel à l'écran : la présentation garde son format quel que soit l'écran */
+    html { font-size: min(0.9vw, 1.6vh); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #060d16; }
+    body {
+      font-family: 'Inter Alad', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      font-size: 1.25rem;
+      color: var(--encre);
+      font-feature-settings: 'cv11', 'ss01';
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ───────── Structure ───────── */
+    .deck { position: fixed; inset: 0; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 4.2rem 6rem 4.4rem;
+      background: var(--fond);
+      overflow: hidden;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(0.6rem);
+      transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s;
+    }
+    .slide.actif { opacity: 1; visibility: visible; transform: none; }
+    .slide.sombre {
+      background: radial-gradient(ellipse at 50% 45%, #17304a 0%, #0b1726 55%, #060d16 100%);
+      color: #e6eef5;
+    }
+
+    .kicker {
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #17645d;
+    }
+    h2 {
+      margin: 0.5rem 0 0;
+      font-size: 2.8rem;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--marine);
+      max-width: 72rem;
+    }
+    .lead {
+      margin: 1rem 0 0;
+      font-size: 1.3rem;
+      line-height: 1.45;
+      color: var(--encre-2);
+      max-width: 62rem;
+    }
+    .corps { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-top: 2.4rem; }
+
+    .carte {
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.6rem 1.8rem;
+    }
+    .carte h3 { margin: 0 0 0.5rem; font-size: 1.45rem; letter-spacing: -0.02em; color: var(--marine); }
+    .carte p { margin: 0; font-size: 1.1rem; line-height: 1.45; color: var(--encre-2); }
+    .carte ul { margin: 0; padding-left: 1.2rem; font-size: 1.1rem; line-height: 1.5; color: var(--encre-2); }
+    .carte li + li { margin-top: 0.3rem; }
+
+    .trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem; }
+    .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem; }
+
+    .pastille {
+      width: 3.4rem;
+      height: 3.4rem;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: var(--surface-2);
+      color: var(--encre-2);
+    }
+    .pastille svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pc-jaune { background: var(--jaune); color: #3d2e00; }
+    .pc-orange { background: var(--orange); color: #fff; }
+    .pc-rouge { background: var(--rouge); color: #fff; }
+    .pc-bleu { background: var(--bleu); color: #fff; }
+    .pc-vert { background: var(--vert); color: #fff; }
+    .pc-sarcelle { background: var(--sarcelle); color: #fff; }
+
+    .risque {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 0.35rem 0.8rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .r-faible { background: var(--vert-fond); color: var(--vert); }
+    .r-intermediaire { background: var(--orange-fond); color: var(--orange-encre); }
+    .r-haut { background: var(--rouge-fond); color: var(--rouge-encre); }
+
+    .pied {
+      position: absolute;
+      left: 6rem;
+      right: 6rem;
+      bottom: 2rem;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--encre-3);
+    }
+    .slide.sombre .pied { color: #6f8aa3; }
+
+    /* Navigation */
+    .barre {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0.35rem;
+      background: rgba(15, 34, 51, 0.12);
+      z-index: 10;
+    }
+    .barre div { height: 100%; width: 0; background: var(--sarcelle); transition: width 0.4s ease; }
+    .commandes {
+      position: fixed;
+      right: 1.6rem;
+      top: 1.1rem;
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      z-index: 10;
+      opacity: 0.35;
+      transition: opacity 0.2s;
+    }
+    .commandes:hover { opacity: 1; }
+    .commandes button {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(16, 50, 74, 0.85);
+      color: #e6eef5;
+      border-radius: 0.6rem;
+      padding: 0.35rem 0.7rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .commandes button:hover { background: var(--marine-2); }
+    .commandes span { color: #cfe0ec; font-size: 0.95rem; font-weight: 600; min-width: 4.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+    /* ───────── 1 · Titre ───────── */
+    .titre { align-items: center; justify-content: center; text-align: center; }
+    .titre .logo { width: 9rem; height: 9rem; }
+    .titre h1 {
+      margin: 1.6rem 0 0;
+      font-size: 6rem;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: #fff;
+    }
+    .titre .slogan { margin: 1.2rem 0 0; font-size: 2rem; color: var(--ambre); font-weight: 600; letter-spacing: -0.01em; }
+    .titre .sous { margin: 1.4rem 0 0; font-size: 1.3rem; color: #93abc0; }
+    .badge {
+      margin-top: 2.4rem;
+      display: inline-flex;
+      gap: 0.6rem;
+      align-items: center;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #8be3c6;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      padding: 0.5rem 1.1rem;
+    }
+
+    /* ───────── 2 · Problème ───────── */
+    .probleme .carte { position: relative; padding-top: 2rem; }
+    .probleme .carte .pastille { margin-bottom: 1rem; }
+    .encart {
+      margin-top: 2rem;
+      background: var(--marine);
+      color: #fff;
+      border-radius: var(--rayon);
+      padding: 1.4rem 1.8rem;
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 1.2rem;
+    }
+    .encart .galet { width: 2.6rem; height: 2.6rem; flex-shrink: 0; }
+
+    /* ───────── 3 · Solution ───────── */
+    .solution .deux > .carte { display: flex; flex-direction: column; gap: 0.9rem; }
+    .solution .entete-carte { display: flex; align-items: center; gap: 1rem; }
+    .solution .entete-carte h3 { margin: 0; }
+    .solution .entete-carte small { display: block; font-size: 0.95rem; color: var(--encre-3); font-weight: 600; }
+    .carte.boitier-carte {
+      background: radial-gradient(ellipse at 50% 35%, #17304a 0%, #0b1726 80%);
+      color: #e6eef5;
+    }
+    .carte.boitier-carte h3 { color: #fff; }
+    .carte.boitier-carte p, .carte.boitier-carte li { color: #b5c8d8; }
+    .carte.boitier-carte .petit { color: #6f8aa3; }
+    .fig-3d {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 21rem;
+      border-radius: 0.7rem;
+      overflow: hidden;
+      background: #0b1726;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    .fig-3d iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .solution .notif-apercu {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      padding: 0.75rem 0.9rem;
+      border-radius: 0.75rem;
+      background: var(--rouge-fond);
+      border: 1px solid #f4c9ce;
+    }
+    .solution .notif-apercu .notif-point {
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 50%;
+      background: var(--c);
+      flex-shrink: 0;
+      box-shadow: 0 0 0 0.22rem rgba(215, 38, 61, 0.14);
+    }
+    .solution .notif-apercu strong { display: block; font-size: 1.02rem; color: var(--rouge-encre); letter-spacing: -0.01em; }
+    .solution .notif-apercu small { display: block; font-size: 0.9rem; color: var(--encre-2); margin-top: 0.1rem; }
+    .solution .notif-apercu.bleu { background: var(--bleu-fond); border-color: #c9dbff; }
+    .solution .notif-apercu.bleu strong { color: #123c80; }
+    .etats { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.3rem; }
+    .etat {
+      font-size: 0.9rem;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 0.3rem 0.7rem;
+      background: var(--surface-2);
+      color: var(--encre-2);
+    }
+    .carte.boitier-carte .etat { background: rgba(255, 255, 255, 0.07); color: #93abc0; border: 1px solid rgba(255, 255, 255, 0.08); }
+
+    /* ───────── 4 · Scénario ───────── */
+    .lanes { display: flex; flex-direction: column; gap: 1.2rem; }
+    .lane {
+      display: grid;
+      grid-template-columns: 15rem 1fr;
+      align-items: center;
+      gap: 1.2rem;
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.1rem 1.4rem;
+    }
+    .lane-titre { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; color: var(--marine); }
+    .lane-titre small { display: block; font-size: 0.9rem; font-weight: 600; color: var(--encre-3); margin-top: 0.2rem; }
+    .etapes { display: flex; align-items: stretch; gap: 1.6rem; flex-wrap: nowrap; }
+    .etape {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 0.7rem;
+      background: var(--surface-2);
+      font-size: 1rem;
+      line-height: 1.3;
+      color: var(--encre-2);
+      position: relative;
+    }
+    .etape strong { color: var(--encre); font-size: 1.05rem; }
+    .etape::after {
+      content: '→';
+      position: absolute;
+      right: -1.2rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--encre-3);
+      font-size: 1.2rem;
+      font-weight: 700;
+      z-index: 1;
+    }
+    .etapes .etape:last-child::after { content: none; }
+    .etape.alerte-j { background: var(--jaune-fond); }
+    .etape.alerte-o { background: var(--orange-fond); }
+    .etape.alerte-r { background: var(--rouge-fond); }
+    .etape.alerte-b { background: var(--bleu-fond); }
+    .etape.alerte-v { background: var(--vert-fond); }
+    .lane.commun { background: transparent; box-shadow: none; padding: 0.2rem 0 0.2rem 0.2rem; }
+    .lane.commun .lane-titre { color: var(--encre-2); }
+    .tag { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+    .tag-s1 { color: #17645d; }
+    .tag-s2 { color: var(--rouge-encre); }
+
+    /* ───────── 5 · Niveaux d'alerte ───────── */
+    .niveaux { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; }
+    .niveau {
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.5rem 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      border-top: 0.6rem solid var(--c);
+    }
+    .niveau .pastille { width: 4.6rem; height: 4.6rem; }
+    .niveau .pastille svg { width: 52%; height: 52%; }
+    .niveau h3 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; color: var(--marine); }
+    .niveau .qui { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c-encre); }
+    .niveau p { margin: 0; font-size: 1.05rem; line-height: 1.45; color: var(--encre-2); }
+    .niveau-bas {
+      margin-top: 1.8rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-size: 1.15rem;
+      color: var(--encre-2);
+      background: var(--sarcelle-fond);
+      border-radius: 0.9rem;
+      padding: 1rem 1.4rem;
+      color: #17645d;
+      font-weight: 600;
+    }
+
+    /* ───────── 6 · Évaluation du risque ───────── */
+    .niveaux-risque { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 1.2rem; }
+    .palier {
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.3rem 1.4rem;
+      border-left: 0.5rem solid var(--c);
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    .palier h3 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; color: var(--marine); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .palier .si { font-size: 0.85rem; font-weight: 700; color: var(--encre-3); text-transform: uppercase; letter-spacing: 0.05em; }
+    .palier ul { margin: 0; padding-left: 1.1rem; font-size: 1rem; line-height: 1.45; color: var(--encre-2); display: flex; flex-direction: column; gap: 0.25rem; }
+    .palier ul b { color: var(--encre); }
+    .cas {
+      margin-top: 1.4rem;
+      background: var(--marine);
+      color: #fff;
+      border-radius: var(--rayon);
+      padding: 1.2rem 1.6rem;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 1.4rem;
+    }
+    .cas .num { font-size: 2.6rem; font-weight: 800; color: var(--ambre); letter-spacing: -0.03em; line-height: 1; }
+    .cas .num small { display: block; font-size: 0.8rem; font-weight: 600; color: #a9c4d8; letter-spacing: 0.05em; text-transform: uppercase; margin-top: 0.3rem; }
+    .cas p { margin: 0; font-size: 1.1rem; line-height: 1.45; color: #d6e5ef; }
+    .cas p strong { color: #fff; }
+    .cas .risque { font-size: 1rem; padding: 0.5rem 1rem; }
+
+    /* ───────── 7 · IA et mouvements ───────── */
+    .mouvements { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.2rem; }
+    .mvt {
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.2rem 1.4rem;
+      display: flex;
+      gap: 1.1rem;
+      align-items: flex-start;
+    }
+    .mvt .pastille { background: var(--orange-fond); color: var(--orange-encre); width: 3.2rem; height: 3.2rem; }
+    .mvt h3 { margin: 0 0 0.3rem; font-size: 1.2rem; color: var(--encre); letter-spacing: -0.01em; }
+    .mvt p { margin: 0; font-size: 1rem; color: var(--encre-2); line-height: 1.4; }
+    .hypo {
+      display: inline-block;
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--orange-encre);
+      background: #fff;
+      border: 1px solid #f6c999;
+      border-radius: 999px;
+      padding: 0.2rem 0.7rem;
+    }
+    .ia-bloc {
+      margin-top: 1.2rem;
+      background: var(--orange-fond);
+      border-radius: var(--rayon);
+      padding: 1.1rem 1.4rem;
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      font-size: 1.1rem;
+      color: var(--orange-encre);
+      font-weight: 600;
+    }
+
+    /* ───────── 8 · Vie privée ───────── */
+    .vie-prive .carte { display: flex; gap: 1rem; align-items: flex-start; }
+    .vie-prive .carte h3 { font-size: 1.3rem; margin-bottom: 0.3rem; }
+    .vie-prive .carte p { font-size: 1.02rem; }
+    .vie-prive .pastille { background: var(--sarcelle-fond); color: #17645d; }
+    .note-limite { margin-top: 1.4rem; font-size: 1rem; color: var(--encre-3); }
+
+    /* ───────── 9 · Architecture ───────── */
+    .archi { display: grid; grid-template-columns: 1fr 9rem 1fr; align-items: center; gap: 1rem; }
+    .archi-bloc {
+      background: var(--surface);
+      border-radius: var(--rayon);
+      box-shadow: var(--ombre);
+      padding: 1.6rem 1.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+    .archi-bloc.sombre-b { background: radial-gradient(ellipse at 50% 35%, #17304a 0%, #0b1726 85%); color: #e6eef5; }
+    .archi-bloc h3 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; color: var(--marine); }
+    .archi-bloc.sombre-b h3 { color: #fff; }
+    .archi-bloc .port { font-size: 0.85rem; font-weight: 700; color: var(--encre-3); letter-spacing: 0.03em; }
+    .archi-bloc.sombre-b .port { color: #6f8aa3; }
+    .archi-bloc ul { margin: 0; padding-left: 1.2rem; font-size: 1.02rem; line-height: 1.5; color: var(--encre-2); }
+    .archi-bloc.sombre-b ul { color: #b5c8d8; }
+    .liaison { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; color: var(--encre-2); font-size: 0.95rem; font-weight: 700; text-align: center; }
+    .liaison .fleche { font-size: 2.2rem; color: var(--sarcelle); line-height: 1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chips span {
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--ligne);
+      border-radius: 999px;
+      padding: 0.25rem 0.7rem;
+      color: var(--encre-2);
+    }
+    .archi-bloc.sombre-b .chips span { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); color: #cfe0ec; }
+    .archi-pied {
+      margin-top: 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.2rem;
+    }
+    .archi-pied .carte { padding: 1.1rem 1.3rem; }
+    .archi-pied .carte p { font-size: 1rem; }
+    .archi-pied .carte h3 { font-size: 1.1rem; margin-bottom: 0.3rem; }
+
+    /* ───────── 10 · Impact & suite ───────── */
+    .impact .carte { display: flex; flex-direction: column; gap: 0.6rem; }
+    .impact .carte .chiffre-mot { font-size: 1.7rem; font-weight: 800; color: var(--marine); letter-spacing: -0.02em; }
+    .impact .carte p { font-size: 1.05rem; }
+    .suite { margin-top: 1.4rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; }
+    .suite span {
+      background: var(--marine);
+      color: #fff;
+      border-radius: 0.8rem;
+      padding: 0.9rem 1rem;
+      font-size: 1.02rem;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .suite small { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: #8fb0c7; margin-bottom: 0.3rem; font-weight: 700; }
+
+    /* ───────── 11 · Merci ───────── */
+    .merci { align-items: center; justify-content: center; text-align: center; }
+    .merci .logo { width: 7rem; height: 7rem; }
+    .merci h1 { margin: 1.4rem 0 0; font-size: 5rem; letter-spacing: -0.04em; color: #fff; line-height: 1; }
+    .merci .phrase { margin: 1.6rem 0 0; font-size: 2rem; font-weight: 500; color: #cfe0ec; line-height: 1.35; max-width: 56rem; }
+    .merci .phrase em { font-style: normal; color: var(--ambre); font-weight: 700; }
+    .merci .liens { margin-top: 2.4rem; display: flex; gap: 0.8rem; flex-wrap: wrap; justify-content: center; }
+    .merci .liens span {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #d6e5ef;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 999px;
+      padding: 0.45rem 1rem;
+    }
+
+    @media print {
+      html, body { overflow: visible; height: auto; }
+      .deck { position: static; }
+      .slide { position: relative; opacity: 1; visibility: visible; transform: none; height: 100vh; page-break-after: always; }
+      .barre, .commandes { display: none; }
+      .fig-3d iframe { display: none; }
+      .fig-3d { background: #0b1726 url('hardware/rendus/galet-34.png') center / contain no-repeat; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="deck">
+
+  <!-- 1 · Titre -->
+  <section class="slide sombre titre actif">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <radialGradient id="lueur" cx="50%" cy="42%" r="55%">
+          <stop offset="0" stop-color="#fff6dc" />
+          <stop offset="0.45" stop-color="#ffc56b" />
+          <stop offset="1" stop-color="#ff9f43" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="64" height="64" rx="18" fill="#10324a" />
+      <ellipse cx="32" cy="35" rx="21" ry="17" fill="#173f5c" />
+      <ellipse cx="32" cy="33" rx="15" ry="12" fill="url(#lueur)" />
+      <path d="M22 47q10 5 20 0" stroke="#5fd0c5" stroke-width="3" fill="none" stroke-linecap="round" />
+    </svg>
+    <h1>Alad’2</h1>
+    <p class="slogan">Comprendre le mouvement avant la chute.</p>
+    <p class="sous">Prévention des chutes à la clinique · Démo hackathon IA en santé</p>
+    <span class="badge">Prototype · patients fictifs · tout tourne en local</span>
+  </section>
+
+  <!-- 2 · Problème -->
+  <section class="slide probleme">
+    <div class="kicker">Le problème</div>
+    <h2>Un patient se lève seul la nuit, et personne ne le sait à temps.</h2>
+    <div class="corps">
+      <div class="trois">
+        <div class="carte">
+          <div class="pastille pc-orange"><svg viewBox="0 0 24 24"><path d="M12 8v6M9 22l3-8 3 8M8 11h8" /><circle cx="12" cy="5" r="2" /></svg></div>
+          <h3>Alerte tardive</h3>
+          <p>Le mouvement est souvent repéré quand le patient est déjà debout, voire au sol.</p>
+        </div>
+        <div class="carte">
+          <div class="pastille pc-jaune"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01" /><circle cx="12" cy="12" r="9" /></svg></div>
+          <h3>Pas de contexte</h3>
+          <p>L’équipe ne sait pas pourquoi il veut se lever : toilettes, soif, douleur, angoisse ou malaise.</p>
+        </div>
+        <div class="carte">
+          <div class="pastille pc-bleu"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l3-8h6l3 8" /><path d="M9 7l-1-3M15 7l1-3" /></svg></div>
+          <h3>Risque mal suivi</h3>
+          <p>Le dossier, les chutes passées et les retours des soignants ne sont pas réunis au même endroit.</p>
+        </div>
+      </div>
+      <div class="encart">
+        <svg class="galet" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#ffc56b" /><path d="M22 47q10 5 20 0" stroke="#10324a" stroke-width="4" fill="none" stroke-linecap="round" /></svg>
+        Notre question : comment savoir pourquoi il bouge, et à quel point c’est urgent ?
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · Solution -->
+  <section class="slide solution">
+    <div class="kicker">La solution</div>
+    <h2>Un boîtier au chevet, un écran au poste : ils se parlent.</h2>
+    <div class="corps">
+      <div class="deux">
+        <div class="carte boitier-carte">
+          <div class="entete-carte">
+            <div><h3>Le boîtier Alad’2</h3><small class="petit">Au mur, au-dessus du lit</small></div>
+          </div>
+          <div class="fig-3d">
+            <iframe src="maquette-3d/index.html?embed=1" title="Maquette 3D interactive du boîtier Alad’2"></iframe>
+          </div>
+          <ul>
+            <li>Radar 60 GHz (cible) : posture, respiration et chute, sans aucune image</li>
+            <li>Pose ses questions selon le dossier, écoute la réponse (Vosk) et répond (Piper)</li>
+            <li>Permet à l’infirmière de lui parler depuis le poste</li>
+          </ul>
+        </div>
+        <div class="carte multiplexe-carte">
+          <div class="entete-carte">
+            <div class="pastille pc-sarcelle" style="background:var(--marine);color:#fff;"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></div>
+            <div><h3>Le multiplexe</h3><small>Poste infirmier · 30 chambres</small></div>
+          </div>
+          <ul>
+            <li>Vue de toutes les chambres, avec le niveau d’alerte et son motif en icône</li>
+            <li>Analyse explicable du risque de chute, à partir du dossier et des notes soignants</li>
+            <li>Dossier, journal de la nuit, accès tracés</li>
+            <li>Bouton « J’y vais » et prise en charge, avec notification claire</li>
+          </ul>
+          <div class="notif-apercu">
+            <span class="notif-point" style="--c:#d7263d"></span>
+            <div>
+              <strong>Chambre 01 · Debout seul</strong>
+              <small>Parkinson · déambulateur · « J’y vais »</small>
+            </div>
+          </div>
+          <div class="notif-apercu bleu">
+            <span class="notif-point" style="--c:#1f6feb"></span>
+            <div>
+              <strong>Chambre 06 · Demande</strong>
+              <small>Envie d’uriner · l’infirmière y va</small>
+            </div>
+          </div>
+          <div class="etats">
+            <span class="etat r-haut risque" style="border-radius:999px">Risque haut</span>
+            <span class="etat">En alerte</span><span class="etat">Visite</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · Scénario -->
+  <section class="slide scenario">
+    <div class="kicker">Démo · chambre 01</div>
+    <h2>M. Henri Morel, 84 ans, Parkinson : deux issues possibles.</h2>
+    <div class="corps">
+      <div class="lanes">
+        <div class="lane commun">
+          <div class="lane-titre">Début commun<small>Se réveille, puis s’assoit</small></div>
+          <div class="etapes">
+            <div class="etape alerte-j"><strong>Mouvement détecté</strong>Tuile jaune : agité. Alad’2 demande ses intentions.</div>
+            <div class="etape alerte-o"><strong>Tente de se lever</strong>Tuile orange : le patient s’assoit.</div>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="lane-titre"><span class="tag tag-s1">Scénario 1 · coopératif</span><small>« Je dois aller aux toilettes »</small></div>
+          <div class="etapes">
+            <div class="etape alerte-b"><strong>Notification bleue</strong>Icône toilettes. Motif transmis à l’infirmière.</div>
+            <div class="etape"><strong>Alad’2 rassure</strong>« Attendez l’infirmière, redressez-vous. »</div>
+            <div class="etape"><strong>« J’y vais »</strong>Un clic. Le statut reste acquis même si l’alerte évolue.</div>
+            <div class="etape alerte-v"><strong>Pris en charge</strong>L’infirmière arrive et s’occupe du patient.</div>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="lane-titre"><span class="tag tag-s2">Scénario 2 · impatient</span><small>Il se lève seul</small></div>
+          <div class="etapes">
+            <div class="etape alerte-r"><strong>Debout seul</strong>Alerte rouge, la lumière s’allume.</div>
+            <div class="etape"><strong>Conseils adaptés</strong>Selon le dossier : rappel que l’infirmière arrive.</div>
+            <div class="etape alerte-r"><strong>Chute</strong>Alerte clignotante. Temps au sol et position notés.</div>
+            <div class="etape"><strong>Patient guidé</strong>Reste au sol, conversation pour le rassurer.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · Niveaux d'alerte -->
+  <section class="slide alertes">
+    <div class="kicker">Lisibilité</div>
+    <h2>Une couleur, une icône, un motif : l’alerte se lit en un coup d’œil.</h2>
+    <div class="corps">
+      <div class="niveaux">
+        <div class="niveau" style="--c:#f2c400;--c-encre:#7a5c00;">
+          <div class="pastille pc-jaune"><svg viewBox="0 0 24 24"><path d="M3 12c2-3 3-3 5 0s3 3 5 0 3-3 5 0 3 3 3 0" /></svg></div>
+          <span class="qui">Jaune</span>
+          <h3>Agité</h3>
+          <p>Mouvement sans raison apparente. Alad’2 demande ce qui se passe.</p>
+        </div>
+        <div class="niveau" style="--c:#e8740c;--c-encre:#9a4700;">
+          <div class="pastille pc-orange"><svg viewBox="0 0 24 24"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3zM6 17v3M18 17v3" /></svg></div>
+          <span class="qui">Orange</span>
+          <h3>Tente de se lever</h3>
+          <p>Le patient s’assoit ou amorce un lever. Le motif est affiché.</p>
+        </div>
+        <div class="niveau" style="--c:#d7263d;--c-encre:#a3142a;">
+          <div class="pastille pc-rouge"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" /><path d="M12 8v6M9 22l3-8 3 8M8 11h8" /></svg></div>
+          <span class="qui">Rouge</span>
+          <h3>Debout seul · chute</h3>
+          <p>Lever sans aide, ou chute. La lumière s’allume et l’alerte clignote si chute.</p>
+        </div>
+        <div class="niveau" style="--c:#1f6feb;--c-encre:#123c80;">
+          <div class="pastille pc-bleu"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0v5l2 3H4l2-3v-5zM10 20a2 2 0 0 0 4 0" /></svg></div>
+          <span class="qui">Bleu</span>
+          <h3>Demande</h3>
+          <p>Le patient exprime un besoin : toilettes, soif, douleur, malaise.</p>
+        </div>
+      </div>
+      <div class="niveau-bas">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /><path d="M9 12l2 2 4-4" /></svg>
+        Mode visite : le capteur est coupé, aucun signalement n’est émis.
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · Évaluation du risque -->
+  <section class="slide risque-slide">
+    <div class="kicker">Évaluation du risque</div>
+    <h2>Un algorithme explicable : chaque niveau dit pourquoi.</h2>
+    <div class="corps">
+      <div class="niveaux-risque">
+        <div class="palier" style="--c:#d7263d;">
+          <h3>Risque haut <span class="risque r-haut">Haut</span></h3>
+          <span class="si">Si au moins un critère</span>
+          <ul>
+            <li><b>Chutes répétées</b> : ≥ 2 en 12 mois</li>
+            <li><b>Chute avec blessure</b>, avis médical ou hospitalisation</li>
+            <li><b>Incapacité à se relever</b></li>
+            <li><b>Chute inexpliquée</b> ou malaise suspecté</li>
+            <li><b>Fragilité</b> : ≥ 3 critères de Fried</li>
+          </ul>
+        </div>
+        <div class="palier" style="--c:#e8740c;">
+          <h3>Intermédiaire <span class="risque r-intermediaire">Moyen</span></h3>
+          <span class="si">Sinon, si</span>
+          <ul>
+            <li>1 chute sans gravité en 12 mois</li>
+            <li><b>Instabilité</b> ou <b>peur de tomber</b>, <b>et</b> trouble de la marche</li>
+          </ul>
+          <p style="font-size:.95rem;color:var(--encre-3);">Marche : TUG &gt; 15 s, vitesse &lt; 0,8 m/s ou mobilité très altérée.</p>
+        </div>
+        <div class="palier" style="--c:#1d8f5a;">
+          <h3>Faible <span class="risque r-faible">Faible</span></h3>
+          <span class="si">Sinon</span>
+          <ul>
+            <li>Aucun critère de chute retrouvé</li>
+            <li>Surveillance standard</li>
+          </ul>
+        </div>
+      </div>
+      <div class="cas">
+        <div class="num">HAUT<small>cas de la démo</small></div>
+        <p><strong>84 ans, maladie de Parkinson, lévodopa, déambulateur.</strong> Deux chutes à domicile en 6 mois : le premier critère est rempli, le niveau est donc haut sans attendre les autres données.</p>
+        <span class="risque r-haut">Risque haut</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · IA et mouvements -->
+  <section class="slide ia">
+    <div class="kicker">Analyse du mouvement · boîtier</div>
+    <h2>Le boîtier repère les mouvements anormaux autour du lever.</h2>
+    <div class="corps">
+      <div class="mouvements">
+        <div class="mvt">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M3 12c2-3 3-3 5 0s3 3 5 0 3-3 5 0" /></svg></div>
+          <div>
+            <h3>Instabilité au lever</h3>
+            <p>Balancement des épaules ou du tronc dans les 6 s qui suivent le lever.</p>
+            <span class="hypo">Hypotension orthostatique ?</span>
+          </div>
+        </div>
+        <div class="mvt">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M12 4v14M6 12l6 6 6-6" /></svg></div>
+          <div>
+            <h3>Rassis brutalement</h3>
+            <p>Le patient se rassoit moins de 4 s après s’être levé.</p>
+            <span class="hypo">Malaise, jambes qui lâchent ?</span>
+          </div>
+        </div>
+        <div class="mvt">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3z" /></svg></div>
+          <div>
+            <h3>Tentatives multiples</h3>
+            <p>Trois essais (s’asseoir, se lever) en moins d’une minute.</p>
+            <span class="hypo">Faiblesse, Parkinson ?</span>
+          </div>
+        </div>
+        <div class="mvt">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6" /></svg></div>
+          <div>
+            <h3>Redressement brusque</h3>
+            <p>Passage de allongé à assis en moins d’une seconde.</p>
+            <span class="hypo">Risque de vertige au lever</span>
+          </div>
+        </div>
+      </div>
+      <div class="ia-bloc">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
+        Des règles locales lisent le texte libre du dossier et des notes soignants, puis le traduisent en critères explicables.
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 · Vie privée -->
+  <section class="slide vie-prive">
+    <div class="kicker">Confiance et RGPD</div>
+    <h2>Pas de caméra : un radar qui ne produit aucune image.</h2>
+    <div class="corps">
+      <div class="deux">
+        <div class="carte">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><path d="M4 4l16 16" /></svg></div>
+          <div>
+            <h3>Aucune image</h3>
+            <p>Le radar 60 GHz mesure des mouvements, pas des images. Rien à afficher, rien à enregistrer, rien à envoyer.</p>
+          </div>
+        </div>
+        <div class="carte">
+          <div class="pastille"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></div>
+          <div>
+            <h3>Tout reste en local</h3>
+            <p>Synthèse et reconnaissance vocales sur l’appareil. Pas d’envoi vers un service en ligne.</p>
+          </div>
+        </div>
+        <div class="carte">
+          <div class="pastille"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12h6M12 9v6" /></svg></div>
+          <div>
+            <h3>Moins de données partagées</h3>
+            <p>Chaque boîtier ne reçoit que sa chambre, jamais le dossier complet.</p>
+          </div>
+        </div>
+        <div class="carte">
+          <div class="pastille"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="9" /></svg></div>
+          <div>
+            <h3>Traçabilité</h3>
+            <p>Chaque accès au dossier est tracé : qui, quand, et quelle action. Le contenu n’est pas journalisé.</p>
+          </div>
+        </div>
+      </div>
+      <p class="note-limite">Démo : une webcam locale remplace le radar ; seule la posture en sort, aucune image n’est conservée. Limites et pistes de conformité détaillées dans le fichier RGPD.md.</p>
+    </div>
+  </section>
+
+  <!-- 9 · Architecture -->
+  <section class="slide archi-slide">
+    <div class="kicker">Architecture</div>
+    <h2>Deux applications séparées, reliées par le réseau local.</h2>
+    <div class="corps">
+      <div class="archi">
+        <div class="archi-bloc sombre-b">
+          <span class="port">BOÎTIER · PORT 3001</span>
+          <h3>Boîtier au chevet</h3>
+          <ul>
+            <li>Radar 60 GHz (cible) : présence, posture, respiration, chute</li>
+            <li>Voix neuronales Piper, reconnaissance Vosk (WASM, locale)</li>
+            <li>Lumière, haut-parleur, micro</li>
+          </ul>
+          <div class="chips"><span>React</span><span>Vite</span><span>Radar</span><span>Piper</span><span>Vosk</span></div>
+        </div>
+        <div class="liaison">
+          <span class="fleche">⇄</span>
+          <span>socket.io</span>
+          <span style="font-weight:600;color:var(--encre-3);font-size:.85rem;">alertes, réponses,<br>commandes infirmière</span>
+        </div>
+        <div class="archi-bloc">
+          <span class="port">MULTIPLEXE · PORT 3000</span>
+          <h3>Serveur et écran infirmier</h3>
+          <ul>
+            <li>Décide des alertes et de ce que dit le boîtier</li>
+            <li>Lit les 30 dossiers (Excel) et évalue le risque</li>
+            <li>Analyse locale explicable du texte libre et des notes</li>
+          </ul>
+          <div class="chips"><span>Fastify</span><span>socket.io</span><span>React</span><span>Règles locales</span></div>
+        </div>
+      </div>
+      <div class="archi-pied">
+        <div class="carte">
+          <h3>Un boîtier par chambre</h3>
+          <p>Dans la démo, il peut tourner sur un autre ordinateur : il suffit de renseigner l’adresse du multiplexe.</p>
+        </div>
+        <div class="carte">
+          <h3>Données fictives</h3>
+          <p>30 patients fictifs au format Excel. Aucun nom réel : une identité fictive est ajoutée.</p>
+        </div>
+        <div class="carte">
+          <h3>Installation simple</h3>
+          <p>Une commande pour installer, une commande pour lancer. Les voix sont téléchargées une seule fois.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 · Impact -->
+  <section class="slide impact-slide">
+    <div class="kicker">Impact</div>
+    <h2>Moins d’alarmes sans contexte, et une équipe qui arrive informée.</h2>
+    <div class="corps">
+      <div class="trois impact">
+        <div class="carte">
+          <div class="pastille pc-jaune"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01" /><circle cx="12" cy="12" r="9" /></svg></div>
+          <div class="chiffre-mot">Moins de doute</div>
+          <p>Chaque alerte porte son motif : l’infirmière sait s’il s’agit de toilettes, d’un malaise ou d’un lever dangereux.</p>
+        </div>
+        <div class="carte">
+          <div class="pastille pc-sarcelle"><svg viewBox="0 0 24 24"><path d="M12 6v6l4 2" /><circle cx="12" cy="12" r="9" /></svg></div>
+          <div class="chiffre-mot">Plus tôt</div>
+          <p>Le boîtier parle au patient dès les premiers mouvements, avant qu’il ne soit debout.</p>
+        </div>
+        <div class="carte">
+          <div class="pastille pc-vert"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="9" /></svg></div>
+          <div class="chiffre-mot">Mieux documenté</div>
+          <p>La chute est ajoutée au dossier automatiquement : temps au sol, position, conditions.</p>
+        </div>
+      </div>
+      <div class="suite">
+        <span><small>Étape 1</small>Intégrer au dossier patient informatisé</span>
+        <span><small>Étape 2</small>Valider cliniquement avec les soignants</span>
+        <span><small>Étape 3</small>Cadre réglementaire, dont dispositif médical</span>
+        <span><small>Étape 4</small>Tests terrain dans une chambre réelle</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 · Merci -->
+  <section class="slide sombre merci">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <radialGradient id="lueur2" cx="50%" cy="42%" r="55%">
+          <stop offset="0" stop-color="#fff6dc" />
+          <stop offset="0.45" stop-color="#ffc56b" />
+          <stop offset="1" stop-color="#ff9f43" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="64" height="64" rx="18" fill="#10324a" />
+      <ellipse cx="32" cy="35" rx="21" ry="17" fill="#173f5c" />
+      <ellipse cx="32" cy="33" rx="15" ry="12" fill="url(#lueur2)" />
+      <path d="M22 47q10 5 20 0" stroke="#5fd0c5" stroke-width="3" fill="none" stroke-linecap="round" />
+    </svg>
+    <h1>Merci</h1>
+    <p class="phrase">Alad’2 transforme une alarme en information, et une attente en <em>dialogue</em>.</p>
+    <div class="liens">
+      <span>Multiplexe · localhost:3000</span>
+      <span>Boîtier · localhost:3001</span>
+      <span>Questions ?</span>
+    </div>
+  </section>
+
+</div>
+
+<div class="barre"><div id="progression"></div></div>
+<div class="commandes">
+  <button id="precedent" aria-label="Diapositive précédente">←</button>
+  <span id="compteur">1 / 11</span>
+  <button id="suivant" aria-label="Diapositive suivante">→</button>
+  <button id="plein-ecran" aria-label="Plein écran">Plein écran</button>
+</div>
+
+<script>
+  (() => {
+    const diapos = [...document.querySelectorAll('.slide')];
+    const total = diapos.length;
+    let courant = 0;
+
+    // Pied de page automatique sur les diapositives claires (sauf le titre et la fin)
+    diapos.forEach((d, k) => {
+      if (d.classList.contains('titre') || d.classList.contains('merci')) return;
+      const pied = document.createElement('div');
+      pied.className = 'pied';
+      pied.innerHTML = `<span>Alad’2 · Prévention des chutes</span><span>${k + 1} / ${total}</span>`;
+      d.appendChild(pied);
+    });
+
+    const aller = (n) => {
+      courant = Math.max(0, Math.min(total - 1, n));
+      diapos.forEach((d, k) => d.classList.toggle('actif', k === courant));
+      document.getElementById('progression').style.width = `${((courant + 1) / total) * 100}%`;
+      document.getElementById('compteur').textContent = `${courant + 1} / ${total}`;
+      history.replaceState(null, '', `#${courant + 1}`);
+    };
+
+    document.getElementById('precedent').addEventListener('click', () => aller(courant - 1));
+    document.getElementById('suivant').addEventListener('click', () => aller(courant + 1));
+    document.getElementById('plein-ecran').addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen?.();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      document.getElementById('plein-ecran').textContent = document.fullscreenElement ? 'Quitter' : 'Plein écran';
+    });
+
+    // La maquette 3D (iframe) renvoie au deck les touches de navigation.
+    window.addEventListener('message', (e) => {
+      if (!e.data || e.data.alad2 !== 'nav') return;
+      if (typeof e.data.to === 'number') aller(e.data.to === -1 ? total - 1 : e.data.to);
+      else if (typeof e.data.delta === 'number') aller(courant + e.data.delta);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); aller(courant + 1); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); aller(courant - 1); }
+      else if (e.key === 'Home') aller(0);
+      else if (e.key === 'End') aller(total - 1);
+      else if (e.key.toLowerCase() === 'f') document.getElementById('plein-ecran').click();
+    });
+
+    // Clic sur la moitié droite / gauche de l'écran
+    document.querySelector('.deck').addEventListener('click', (e) => {
+      if (e.clientX > window.innerWidth / 2) aller(courant + 1);
+      else aller(courant - 1);
+    });
+
+    const depart = parseInt(location.hash.slice(1), 10);
+    aller(Number.isFinite(depart) ? depart - 1 : 0);
+  })();
+</script>
+</body>
+</html>
