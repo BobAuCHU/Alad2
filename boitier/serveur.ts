@@ -45,7 +45,7 @@ app.get('/config.json', async (_req, reply) =>
   reply.header('Cross-Origin-Resource-Policy', 'same-origin').send({ multiplexe: MULTIPLEXE }),
 );
 
-await app.listen({ port: PORT, host: '127.0.0.1' });
+await app.listen({ port: PORT, host: 'localhost' });
 console.log('');
 console.log('  Alad’2 · BOÎTIER (simulé sur PC)');
 console.log(`  Boîtier chambre 01   http://localhost:${PORT}/          (Chrome, autoriser caméra + micro)`);
