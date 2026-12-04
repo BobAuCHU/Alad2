@@ -485,8 +485,8 @@ export default function Boitier() {
           )}
           {entendu && <p className="bx-patient">« {entendu} »</p>}
           {infoMicro && <p className="bx-info">{infoMicro} – utilisez les réponses ci-dessous</p>}
-          {actif && voixListe.length === 0 && (
-            <p className="bx-info">Aucune voix française installée sur l’appareil : Alad’2 s’affiche en sous-titres (pas de voix en ligne)</p>
+          {actif && voixListe.length === 0 && !(reglages.moteur === 'piper' && piper === 'pret') && (
+            <p className="bx-info">Aucune voix française disponible : Alad’2 s’affiche en sous-titres</p>
           )}
           {dernierMvt && <p className="bx-mvt"><Icone nom="vertige" /> {dernierMvt}</p>}
         </div>
