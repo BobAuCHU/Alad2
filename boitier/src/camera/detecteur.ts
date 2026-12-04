@@ -65,8 +65,8 @@ export const REGLAGES = {
   },
   aspect: 4 / 3, // ratio par défaut (640 × 480). Le vrai ratio du flux est lu à l'ouverture de la caméra : 1 unité horizontale ≈ `aspect` unité verticale.
   tailleMin: 0.2, // une personne est comptée si son squelette fait au moins X de l'image (couché, il s'étend en largeur)
-  memePersonne: 0.15, // deux squelettes dont les épaules sont à moins de X de l'image sont la même personne
-  presenceStableMs: 3000, // le nombre de personnes doit rester le même pendant X ms avant d'être signalé
+  memePersonne: 0.08, // deux squelettes dont les épaules sont à moins de X de l'image sont la même personne (doublon de MediaPipe)
+  presenceStableMs: 3000, // fenêtre d'observation : le nombre de personnes est celui présent dans au moins la moitié des images de X ms
   monteeDebout: 0.35, // épaules montées de X × tronc depuis la position assise → debout
   visible: 0.5, // visibilité minimale d'un point (MediaPipe invente les points hors champ)
   majorite: 0.6, // part des images d'une posture sur sa durée de stabilité pour l'adopter (résiste aux images parasites)
@@ -229,7 +229,8 @@ export class Detecteur {
   /** Nombre de personnes présentes (stabilisé), tel que signalé. */
   personnes = 0;
   private centrePrec: { x: number; y: number } | null = null;
-  private presenceCandidate = { valeur: 0, depuis: 0 };
+  /** Nombre de personnes vu sur chaque image récente (fenêtre `presenceStableMs`). */
+  private echantillons: { t: number; n: number }[] = [];
   private presenceSignalee = -1;
 
   constructor(
@@ -319,6 +320,7 @@ export class Detecteur {
     this.dernierTemps = -1;
     this.centrePrec = null;
     this.personnes = 0;
+    this.echantillons = [];
     this.presenceSignalee = -1;
     if (this.etat !== 'erreur') this.changerEtat('eteinte');
   }
@@ -360,17 +362,27 @@ export class Detecteur {
     this.analyser(principal?.lm, now, principal?.monde);
   };
 
-  /** Le nombre de personnes ne compte que s'il reste le même assez longtemps : pas de faux positif sur une image. */
+  /**
+   * Nombre de personnes présentes. Une image isolée ne compte pas (pas de faux positif), mais la détection
+   * clignote souvent entre 1 et 2 personnes : une exigence « le même nombre pendant 3 s » ne se stabilisait
+   * presque jamais. On prend donc le plus grand nombre présent dans au moins la moitié des images de la fenêtre.
+   */
   private compterPresence(n: number, now: number) {
-    const c = this.presenceCandidate;
-    if (n !== c.valeur) {
-      this.presenceCandidate = { valeur: n, depuis: now };
-      return;
+    const e = this.echantillons;
+    e.push({ t: now, n });
+    while (e.length && now - e[0].t > REGLAGES.presenceStableMs) e.shift();
+    // Pas de décision tant que la fenêtre n'est pas à peu près pleine.
+    if (now - e[0].t < REGLAGES.presenceStableMs * 0.9) return;
+    let estime = 0;
+    for (let k = 1; k <= 9; k++) {
+      const part = e.filter((s) => s.n >= k).length / e.length;
+      if (part < 0.5) break;
+      estime = k;
     }
-    this.personnes = n;
-    if (n !== this.presenceSignalee && now - c.depuis >= REGLAGES.presenceStableMs) {
-      this.presenceSignalee = n;
-      this.surPresence(n);
+    this.personnes = estime;
+    if (estime !== this.presenceSignalee) {
+      this.presenceSignalee = estime;
+      this.surPresence(estime);
     }
   }
 

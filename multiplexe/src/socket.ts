@@ -65,7 +65,6 @@ export function useTic(ms = 1000) {
 
 export const infirmiere = {
   jyvais: (chambre: string) => socket.emit('infirmiere:jyvais', { chambre }),
-  priseEnCharge: (chambre: string) => socket.emit('infirmiere:priseEnCharge', { chambre }),
   message: (chambre: string, texte: string) => socket.emit('soignant:message', { chambre, texte }),
   audio: (chambre: string, audio: ArrayBuffer, mime: string, duree: number) =>
     socket.emit('soignant:audio', { chambre, audio, mime, duree }),

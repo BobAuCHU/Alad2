@@ -111,7 +111,6 @@ io.on('connection', (socket) => {
       if (poste) f(d, poste);
     };
   socket.on('infirmiere:jyvais', infirmier((d: { chambre: string }, p) => clinique.jyvais(num(d?.chambre), p)));
-  socket.on('infirmiere:priseEnCharge', infirmier((d: { chambre: string }, p) => clinique.priseEnCharge(num(d?.chambre), p)));
   socket.on('soignant:message', infirmier((d: { chambre: string; texte: string }, p) => clinique.messageSoignant(num(d?.chambre), texte(d?.texte, 500), p)));
   socket.on(
     'soignant:audio',

@@ -83,6 +83,9 @@ export default function Boitier() {
   visiteRef.current = !!ch?.visite;
   const [camEtat, setCamEtat] = useState<EtatCamera>('eteinte');
   const [posture, setPosture] = useState<PostureCam>('absent');
+  // Nombre de personnes comptées par la caméra (affiché pour vérifier la détection sur place).
+  const [nbPersonnes, setNbPersonnes] = useState(0);
+  const personnesRef = useRef(0);
   const [agite, setAgite] = useState(false);
   const [pause, setPause] = useState(false);
   const pauseRef = useRef(false);
@@ -136,7 +139,11 @@ export default function Boitier() {
           setDernierMvt(`${MOUVEMENT[type].label} · ${detail}`);
           boitier.mouvement({ chambre, type, detail });
         },
-        (personnes) => boitier.presence(chambre, personnes),
+        (personnes) => {
+          personnesRef.current = personnes;
+          setNbPersonnes(personnes);
+          boitier.presence(chambre, personnes);
+        },
       ),
     [chambre, transmettre],
   );
@@ -299,9 +306,10 @@ export default function Boitier() {
   useEffect(() => {
     const hello = () => {
       boitier.hello(chambre);
-      // Nouvelle connexion : on renvoie la posture actuelle tout de suite.
+      // Nouvelle connexion : on renvoie la posture et le nombre de personnes tout de suite.
       envoye.current = null;
       if (mesureRef.current) transmettre(mesureRef.current, true);
+      if (detecteur.etat === 'active') boitier.presence(chambre, personnesRef.current);
     };
     if (socket.connected) hello();
     socket.on('connect', hello);
@@ -429,7 +437,7 @@ export default function Boitier() {
   const etatTexte = ch?.visite
     ? 'Mode visite · capteur coupé, alertes suspendues'
     : visiteAuto
-      ? 'Plusieurs personnes · image masquée, alertes actives'
+      ? 'Plusieurs personnes · image masquée'
       : parle
       ? parle.soignant
         ? 'L’infirmière vous parle'
@@ -541,7 +549,7 @@ export default function Boitier() {
               {visite ? (
                 <span>Mode visite : capteur coupé</span>
               ) : visiteAuto ? (
-                <span>Image masquée : plusieurs personnes. Les alertes restent actives.</span>
+                <span>Image masquée : plusieurs personnes.</span>
               ) : camEtat === 'erreur' ? (
                 <>
                   <span>{detecteur.erreur}</span>
@@ -566,6 +574,7 @@ export default function Boitier() {
             {transmis.ok ? `Transmis au multiplexe : ${LIBELLE_CAM[transmis.posture]}` : `Non transmis (hors ligne) : ${LIBELLE_CAM[transmis.posture]}`}
           </small>
         )}
+        <small className="bx-personnes">Personnes comptées : {camEtat === 'active' && !visite ? nbPersonnes : '–'}</small>
         <small>Squelette seulement · aucune image enregistrée ni transmise</small>
       </aside>
 

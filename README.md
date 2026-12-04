@@ -53,7 +53,7 @@ Les patients viennent du fichier Excel fourni : `multiplexe/data/Hackathon_Chute
 
 **Scénario 1 – patient coopératif**
 3. Il répond *« Je dois aller aux toilettes »* → notification bleue avec l’**icône toilettes**, la tuile affiche fauteuil + toilettes.
-4. L’infirmière clique **J’y vais** (`Espace`) une seule fois : « Infirmière en route » **reste acquis** même si une nouvelle alerte arrive (la nouvelle raison s’affiche avec « situation aggravée »), jusqu’à **Pris en charge** (`P`).
+4. L’infirmière clique **J’y vais** (`Espace`) une seule fois : « Infirmière en route » **reste acquis** même si une nouvelle alerte arrive (la nouvelle raison s’affiche avec « situation aggravée »). L’alerte se **lève toute seule** quand une deuxième personne entre dans la chambre (plus de bouton « Pris en charge »).
 
 **Scénario 2 – patient impatient**
 3. Il se lève → **rouge** « Debout seul », la lumière s’allume, Alad’2 donne des conseils tirés du dossier.
@@ -94,7 +94,7 @@ Boîtier, en bas de l’écran ou au clavier :
 - Réponses : `1` toilettes · `2` soif · `3` douleur · `4` pas bien · `5` angoisse · `O` oui · `N` non · `M` micro
 - `V` : réglages (voix, chambre, adresse du multiplexe)
 
-Multiplexe : `Espace` J’y vais (alerte la plus urgente) · `P` pris en charge · `←` `→` chambre précédente / suivante · `M` son · `F` plein écran · `R` `R` remise à zéro.
+Multiplexe : `Espace` J’y vais (alerte la plus urgente) · `←` `→` chambre précédente / suivante · `M` son · `F` plein écran · `R` `R` remise à zéro.
 
 ## Fichiers
 

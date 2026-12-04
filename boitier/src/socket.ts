@@ -91,7 +91,7 @@ export const boitier = {
   },
   // Le serveur utilise la chambre annoncée par hello ; la chambre envoyée ici n'est qu'indicative.
   mouvement: (m: MouvementBoitier) => socket.emit('boitier:mouvement', m),
-  /** Nombre de personnes comptées par la caméra. Plusieurs personnes : image masquée sur le boîtier, alertes actives. */
+  /** Nombre de personnes comptées par la caméra. Plusieurs personnes : image masquée sur le boîtier, alerte en cours levée. */
   presence: (chambre: string, personnes: number) => socket.emit('boitier:presence', { chambre, personnes }),
   parole: (chambre: string, texte: string) => socket.emit('boitier:parole', { chambre, texte }),
   silence: (chambre: string, id: number) => socket.emit('boitier:silence', { chambre, id }),

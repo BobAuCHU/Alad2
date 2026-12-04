@@ -155,6 +155,8 @@ export interface RapportChute {
   finAt?: number;
   dureeAuSolS?: number;
   soignantPrevenuS?: number;
+  /** Comment la chute a été close : par l'infirmière, ou levée à l'arrivée d'une deuxième personne. */
+  cloture?: 'soignant' | 'presence';
 }
 
 export interface EvtMouvement {
@@ -220,7 +222,7 @@ export interface Chambre {
   intentionTexte?: string;
   question: boolean;
   visite: boolean;
-  /** Plusieurs personnes comptées : image masquée sur le boîtier, caméra et alertes restent actives. */
+  /** Plusieurs personnes comptées : image masquée sur le boîtier, et l'alerte en cours est levée. */
   visiteAuto?: boolean;
   lumiere: boolean;
   boitier: boolean;
