@@ -4,8 +4,9 @@ import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
+import { MOUVEMENT } from '../../shared/alertes';
 import { Clinique, type Simulation } from './state';
-import type { MesureBoitier, MouvementBoitier } from '../../shared/types';
+import type { MesureBoitier, MouvementBoitier, PostureBoitier } from '../../shared/types';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const app = Fastify({ logger: false });
@@ -44,42 +45,81 @@ const clinique = await Clinique.creer(io);
 
 const num = (v: unknown) => String(v ?? '').padStart(2, '0').slice(-2);
 
-io.on('connection', (socket) => {
-  // L'état complet est renvoyé à chaque connexion : un écran rechargé retrouve tout.
-  socket.emit('state', clinique.vue());
-  let chambreBoitier: string | null = null;
+/** Identifiant de navigateur → nom du poste infirmier (pour le registre des accès). */
+const postes = new Map<string, string>();
+const POSTURES: PostureBoitier[] = ['absent', 'allongee', 'assise', 'debout', 'au_sol'];
+const SIMULATIONS: Simulation[] = ['agite', 'assis', 'debout', 'chute', 'couche', 'instable'];
+const texte = (v: unknown, max: number) => String(v ?? '').slice(0, max);
 
-  // ── Boîtier (simulé sur un PC) ──
+io.on('connection', (socket) => {
+  // Rien n'est envoyé tant que la connexion ne s'est pas présentée (poste infirmier ou boîtier).
+  let chambreBoitier: string | null = null;
+  let poste: string | null = null;
+
+  // ── Boîtier (simulé sur un PC) : il ne reçoit et n'agit que sur sa propre chambre ──
   socket.on('boitier:hello', (d: { chambre: string }) => {
     if (chambreBoitier) socket.leave(`boitier:${chambreBoitier}`);
     chambreBoitier = num(d?.chambre);
     socket.join(`boitier:${chambreBoitier}`);
     clinique.boitierConnecte(chambreBoitier, true);
+    socket.emit('boitier:vue', clinique.vueBoitier(chambreBoitier));
   });
-  socket.on('boitier:mesure', (m: MesureBoitier) => m && clinique.mesure({ ...m, chambre: num(m.chambre) }));
-  socket.on('boitier:parole', (d: { chambre: string; texte: string }) => clinique.parole(num(d?.chambre), String(d?.texte ?? '')));
-  socket.on('boitier:silence', (d: { chambre: string; id: number }) => clinique.silence(num(d?.chambre), Number(d?.id)));
-  socket.on('boitier:etat', (d: { chambre: string; parle: boolean; ecoute: boolean }) =>
-    clinique.boitierEtat(num(d?.chambre), !!d?.parle, !!d?.ecoute),
+  // Le numéro de chambre envoyé par le boîtier est ignoré : seul compte celui annoncé par hello.
+  const boitier =
+    <T>(f: (d: T, chambre: string) => void) =>
+    (d: T) => {
+      if (chambreBoitier) f(d, chambreBoitier);
+    };
+  socket.on(
+    'boitier:mesure',
+    boitier((m: MesureBoitier, n) => m && POSTURES.includes(m.posture) && clinique.mesure({ chambre: n, posture: m.posture, agitation: !!m.agitation, position: m.position && texte(m.position, 80) })),
   );
-  socket.on('boitier:mouvement', (m: MouvementBoitier) => m && clinique.mouvement({ ...m, chambre: num(m.chambre) }));
-  socket.on('boitier:simuler', (d: { chambre: string; quoi: Simulation }) =>
-    clinique.simuler(num(d?.chambre), d?.quoi),
+  socket.on('boitier:parole', boitier((d: { texte: string }, n) => clinique.parole(n, texte(d?.texte, 300))));
+  socket.on('boitier:silence', boitier((d: { id: number }, n) => clinique.silence(n, Number(d?.id))));
+  socket.on('boitier:etat', boitier((d: { parle: boolean; ecoute: boolean }, n) => clinique.boitierEtat(n, !!d?.parle, !!d?.ecoute)));
+  socket.on(
+    'boitier:mouvement',
+    boitier((m: MouvementBoitier, n) => {
+      // Seuls les 4 mouvements connus sont acceptés, avec un détail court.
+      if (m && typeof m.type === 'string' && Object.hasOwn(MOUVEMENT, m.type)) clinique.mouvement({ chambre: n, type: m.type, detail: texte(m.detail, 200) });
+    }),
   );
+  socket.on('boitier:simuler', boitier((d: { quoi: Simulation }, n) => SIMULATIONS.includes(d?.quoi) && clinique.simuler(n, d.quoi)));
+  socket.on('boitier:situation', boitier((_d: unknown, n) => clinique.situation(n)));
 
-  // ── Multiplexe (poste des infirmières) ──
-  socket.on('demo:situation', (d: { chambre: string }) => clinique.situation(num(d?.chambre)));
-  socket.on('infirmiere:jyvais', (d: { chambre: string }) => clinique.jyvais(num(d?.chambre)));
-  socket.on('infirmiere:priseEnCharge', (d: { chambre: string }) => clinique.priseEnCharge(num(d?.chambre)));
-  socket.on('soignant:message', (d: { chambre: string; texte: string }) => clinique.messageSoignant(num(d?.chambre), String(d?.texte ?? '')));
-  socket.on('soignant:audio', (d: { chambre: string; audio: ArrayBuffer; mime: string; duree: number }) =>
-    clinique.audioSoignant(num(d?.chambre), d?.audio, String(d?.mime ?? 'audio/webm'), Number(d?.duree ?? 0)),
+  // ── Multiplexe (poste des infirmières) : seul destinataire des dossiers ──
+  socket.on('multiplexe:hello', (d: { poste?: string }) => {
+    const cle = texte(d?.poste || socket.id, 40);
+    if (!postes.has(cle)) postes.set(cle, `Poste infirmier ${postes.size + 1}`);
+    poste = postes.get(cle)!;
+    socket.join('multiplexe');
+    // L'état complet est renvoyé à chaque connexion : un écran rechargé retrouve tout.
+    socket.emit('state', clinique.vue());
+  });
+  const infirmier =
+    <T>(f: (d: T, poste: string) => void) =>
+    (d: T) => {
+      if (poste) f(d, poste);
+    };
+  socket.on('infirmiere:jyvais', infirmier((d: { chambre: string }, p) => clinique.jyvais(num(d?.chambre), p)));
+  socket.on('infirmiere:priseEnCharge', infirmier((d: { chambre: string }, p) => clinique.priseEnCharge(num(d?.chambre), p)));
+  socket.on('soignant:message', infirmier((d: { chambre: string; texte: string }, p) => clinique.messageSoignant(num(d?.chambre), texte(d?.texte, 500), p)));
+  socket.on(
+    'soignant:audio',
+    infirmier((d: { chambre: string; audio: ArrayBuffer; mime: string; duree: number }, p) =>
+      clinique.audioSoignant(num(d?.chambre), d?.audio, texte(d?.mime || 'audio/webm', 60), Number(d?.duree ?? 0), p),
+    ),
   );
-  socket.on('chambre:visite', (d: { chambre: string; active: boolean }) => clinique.visite(num(d?.chambre), !!d?.active));
-  socket.on('note:ajouter', (d: { chambre: string; auteur: string; texte: string }) =>
-    clinique.ajouterNote(num(d?.chambre), String(d?.auteur ?? 'Soignant'), String(d?.texte ?? '')),
+  socket.on('chambre:visite', infirmier((d: { chambre: string; active: boolean }, p) => clinique.visite(num(d?.chambre), !!d?.active, p)));
+  socket.on(
+    'note:ajouter',
+    infirmier((d: { chambre: string; auteur: string; texte: string }, p) =>
+      clinique.ajouterNote(num(d?.chambre), texte(d?.auteur || 'Soignant', 40), texte(d?.texte, 600), p),
+    ),
   );
-  socket.on('demo:reset', () => void clinique.reset());
+  socket.on('acces:consultation', infirmier((d: { chambre: string; onglet: string }, p) => clinique.consultation(num(d?.chambre), texte(d?.onglet, 20), p)));
+  socket.on('demo:situation', infirmier((d: { chambre: string }, p) => clinique.situation(num(d?.chambre), p)));
+  socket.on('demo:reset', infirmier((_d: unknown, p) => void clinique.reset(p)));
 
   socket.on('disconnect', () => {
     if (chambreBoitier && !io.sockets.adapter.rooms.get(`boitier:${chambreBoitier}`)?.size) {

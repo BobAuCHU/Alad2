@@ -1,5 +1,6 @@
-// Écoute du patient : Web Speech API (Chrome). Sur l'appareil si Chrome le propose, sinon via Internet
-// → boutons de secours toujours visibles.
+// Écoute du patient : Web Speech API (Chrome), SUR L'APPAREIL UNIQUEMENT.
+// La voix d'un patient est une donnée de santé : on ne laisse jamais Chrome l'envoyer à un service en ligne.
+// Sans reconnaissance sur l'appareil, le micro reste coupé et on répond avec les boutons de secours.
 
 type SR = {
   lang: string;
@@ -20,18 +21,30 @@ const Ctor = (): (new () => SR) | undefined => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 };
 
-export const reconnaissanceDispo = () => !!Ctor();
+type OptionsLocales = { langs: string[]; processLocally: boolean };
+type CtorStatique = {
+  available?: (o: OptionsLocales) => Promise<string>;
+  install?: (o: OptionsLocales) => Promise<boolean>;
+};
 
-/** Reconnaissance sur l'appareil (Chrome récent, pack de langue installé) : vérifiée une fois. */
+/** Reconnaissance sur l'appareil (Chrome récent, pack de langue français) : vérifiée une fois. */
 let surAppareil = false;
-export async function verifierSurAppareil(): Promise<boolean> {
-  try {
-    const C = Ctor() as unknown as { available?: (o: { langs: string[]; processLocally: boolean }) => Promise<string> };
-    if (C?.available) surAppareil = (await C.available({ langs: ['fr-FR'], processLocally: true })) === 'available';
-  } catch {
-    surAppareil = false;
-  }
-  return surAppareil;
+let verification: Promise<boolean> | null = null;
+export function verifierSurAppareil(): Promise<boolean> {
+  verification ??= (async () => {
+    try {
+      const C = Ctor() as unknown as CtorStatique | undefined;
+      if (!C?.available) return false;
+      const o: OptionsLocales = { langs: ['fr-FR'], processLocally: true };
+      let dispo = await C.available(o);
+      // Pack de langue à télécharger : on l'installe (seul le modèle est téléchargé, aucune donnée n'est envoyée).
+      if ((dispo === 'downloadable' || dispo === 'downloading') && C.install && (await C.install(o))) dispo = await C.available(o);
+      return dispo === 'available';
+    } catch {
+      return false;
+    }
+  })().then((ok) => (surAppareil = ok));
+  return verification;
 }
 export const ecouteSurAppareil = () => surAppareil;
 
@@ -45,7 +58,8 @@ export interface RappelsEcoute {
 const MESSAGES: Record<string, string> = {
   'not-allowed': 'Micro refusé – autorisez-le dans Chrome',
   'service-not-allowed': 'Micro refusé – autorisez-le dans Chrome',
-  network: 'Pas d’Internet pour la reconnaissance vocale',
+  'hors-appareil': 'Reconnaissance vocale sur l’appareil indisponible : micro coupé, rien n’est envoyé en ligne',
+  'language-not-supported': 'Français non disponible sur l’appareil : micro coupé',
   'no-speech': 'Rien entendu',
   'audio-capture': 'Aucun micro détecté',
   aborted: 'Écoute interrompue',
@@ -57,14 +71,15 @@ export const messageErreur = (code: string) => MESSAGES[code] ?? `Erreur micro (
 /** Démarre l'écoute ; renvoie une fonction pour l'arrêter. */
 export function ecouter(r: RappelsEcoute, dureeMaxMs = 9000): () => void {
   const C = Ctor();
-  if (!C) {
-    r.erreur('non-supporte');
-    r.fin();
-    return () => {};
+  if (!C || !surAppareil) {
+    // Jamais de reconnaissance en ligne. On laisse quand même le temps de répondre avec les boutons de secours.
+    r.erreur(C ? 'hors-appareil' : 'non-supporte');
+    const t = setTimeout(r.fin, dureeMaxMs);
+    return () => clearTimeout(t);
   }
   const rec = new C();
   rec.lang = 'fr-FR';
-  if (surAppareil) rec.processLocally = true;
+  rec.processLocally = true; // Chrome refuse alors de passer par ses serveurs.
   rec.interimResults = true;
   rec.continuous = false;
   rec.maxAlternatives = 1;

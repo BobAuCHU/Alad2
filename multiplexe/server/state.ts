@@ -17,7 +17,9 @@ import type {
   RaisonAlerte,
   RapportChute,
   Replique,
+  VueBoitier,
 } from '../../shared/types';
+import { ONGLETS_TRACES, type OngletTrace } from '../../shared/types';
 import { INTENTION_PRIORITAIRE, LIBELLE_INTENTION, detecterIntention } from '../../shared/intentions';
 import { MOUVEMENT } from '../../shared/alertes';
 import { evaluerRisque } from './risque';
@@ -83,7 +85,9 @@ export class Clinique {
     this.diffusionPrevue = true;
     setImmediate(() => {
       this.diffusionPrevue = false;
-      this.io.emit('state', this.vue());
+      // Le dossier complet ne part qu'aux postes infirmiers ; chaque boîtier ne reçoit que sa chambre.
+      this.io.to('multiplexe').emit('state', this.vue());
+      for (const n of this.chambres.keys()) this.io.to(`boitier:${n}`).emit('boitier:vue', this.vueBoitier(n));
     });
   }
 
@@ -105,6 +109,13 @@ export class Clinique {
   private journal(r: Interne, type: string, texte: string, couleur?: EvtJournal['couleur']) {
     r.ch.journal.push({ id: this.id(), at: Date.now(), heure: heure(), type, texte, couleur });
     if (r.ch.journal.length > 200) r.ch.journal.shift();
+  }
+
+  /** Registre des accès : heure, poste et action, jamais le contenu. */
+  private tracer(r: Interne, poste: string, action: string) {
+    const t = Date.now();
+    r.ch.acces.push({ id: this.id(), at: t, heure: heure(t), poste, action });
+    if (r.ch.acces.length > 300) r.ch.acces.shift();
   }
 
   private notifier(r: Interne, n: Omit<Notification, 'id' | 'at' | 'chambre'>) {
@@ -188,6 +199,20 @@ export class Clinique {
     };
   }
 
+  /** Vue minimale pour le boîtier d'une chambre. */
+  vueBoitier(n: string): VueBoitier | null {
+    const r = this.r(n);
+    if (!r) return null;
+    const { numero, statut, alerte, lumiere, visite, soignantEnRoute, arme } = r.ch;
+    const { civilite, nom, dossier } = r.patient;
+    return {
+      serverNow: Date.now(),
+      chambre: { numero, statut, alerte, lumiere, visite, soignantEnRoute, arme },
+      patient: { civilite, nom, sexe: dossier.sexe },
+      chambres: [...this.chambres.keys()],
+    };
+  }
+
   private risque(r: Interne) {
     return evaluerRisque({ dossier: r.patient.dossier, notes: r.ch.notes, chutesClinique: r.ch.chutes, mouvements: r.ch.mouvements });
   }
@@ -222,7 +247,7 @@ export class Clinique {
 
   // ───────────── Remise à zéro ─────────────
 
-  async reset() {
+  async reset(poste?: string) {
     for (const r of this.chambres.values()) {
       this.annulerMinuteurs(r);
       r.scenario.forEach(clearTimeout);
@@ -262,8 +287,10 @@ export class Clinique {
           mouvements: [],
           levers: 0,
           intentionsNuit: [],
+          acces: [],
         },
       });
+      if (poste) this.tracer(this.chambres.get(n)!, poste, 'Remise à zéro de la démo');
     }
     this.io.emit('boitier:reset');
     this.diffuser();
@@ -296,11 +323,11 @@ export class Clinique {
     const r = this.r(m.chambre);
     if (!r) return;
     const c = r.ch;
+    // Mode visite : le capteur est coupé, et on n'enregistre rien de ce qui arriverait quand même.
+    if (c.visite) return;
     const avant = c.posture;
     if (m.posture !== 'absent') c.posture = m.posture;
     c.agitation = m.agitation;
-
-    if (c.visite) return this.diffuser();
 
     if (!c.arme) {
       if (m.posture === 'allongee' || (m.posture === 'au_sol' && c.statut === 'repos')) {
@@ -341,7 +368,7 @@ export class Clinique {
   /** Mouvement anormal repéré par l'analyse corporelle du boîtier. */
   mouvement(m: MouvementBoitier) {
     const r = this.r(m.chambre);
-    if (!r || r.ch.visite || !MOUVEMENT[m.type]) return;
+    if (!r || r.ch.visite || !Object.hasOwn(MOUVEMENT, m.type)) return;
     const c = r.ch;
     const info = MOUVEMENT[m.type];
     const t = Date.now();
@@ -465,7 +492,7 @@ export class Clinique {
   parole(n: string, texte: string) {
     const r = this.r(n);
     texte = (texte ?? '').trim();
-    if (!r || !texte) return;
+    if (!r || !texte || r.ch.visite) return;
     const c = r.ch;
     this.replique(r, 'patient', texte);
     const contexte = r.attente?.contexte;
@@ -543,9 +570,10 @@ export class Clinique {
 
   // ───────────── Multiplexe (infirmières) ─────────────
 
-  jyvais(n: string) {
+  jyvais(n: string, poste: string) {
     const r = this.r(n);
     if (!r || !r.ch.alerte || r.ch.soignantEnRoute) return;
+    this.tracer(r, poste, '« J’y vais »');
     const t = Date.now();
     r.ch.soignantEnRoute = true;
     r.ch.soignantEnRouteAt = t;
@@ -557,10 +585,11 @@ export class Clinique {
     this.diffuser();
   }
 
-  priseEnCharge(n: string) {
+  priseEnCharge(n: string, poste: string) {
     const r = this.r(n);
     if (!r) return;
     const c = r.ch;
+    if (c.alerte) this.tracer(r, poste, 'Prise en charge');
     const t = Date.now();
     if (c.chuteEnCours) {
       const rapport: RapportChute = {
@@ -583,21 +612,28 @@ export class Clinique {
     this.diffuser();
   }
 
-  visite(n: string, active: boolean) {
+  visite(n: string, active: boolean, poste: string) {
     const r = this.r(n);
     if (!r || r.ch.visite === active) return;
-    if (active && r.ch.alerte) this.priseEnCharge(n);
+    if (active && r.ch.alerte) this.priseEnCharge(n, poste);
     r.ch.visite = active;
     r.ch.arme = false;
-    this.journal(r, 'visite', active ? 'Mode visite : alertes suspendues' : 'Fin du mode visite', active ? undefined : 'vert');
+    if (active) {
+      r.ch.agitation = false;
+      r.scenario.forEach(clearTimeout);
+      r.scenario = [];
+    }
+    this.tracer(r, poste, active ? 'Début du mode visite' : 'Fin du mode visite');
+    this.journal(r, 'visite', active ? 'Mode visite : capteur coupé, alertes suspendues' : 'Fin du mode visite', active ? undefined : 'vert');
     this.io.to(`boitier:${n}`).emit('boitier:stop');
     this.diffuser();
   }
 
-  messageSoignant(n: string, texte: string) {
+  messageSoignant(n: string, texte: string, poste: string) {
     const r = this.r(n);
-    texte = (texte ?? '').trim();
+    texte = (texte ?? '').trim().slice(0, 500);
     if (!r || !texte) return;
+    this.tracer(r, poste, 'Message écrit au patient');
     this.replique(r, 'soignant', texte);
     this.journal(r, 'message', `Infirmière : « ${texte} »`, 'bleu');
     const p: Parole = { id: this.id(), chambre: n, texte, soignant: true, ecouter: r.ch.statut !== 'repos' };
@@ -606,19 +642,21 @@ export class Clinique {
     this.diffuser();
   }
 
-  audioSoignant(n: string, audio: ArrayBuffer, mime: string, dureeS: number) {
+  audioSoignant(n: string, audio: ArrayBuffer, mime: string, dureeS: number, poste: string) {
     const r = this.r(n);
     if (!r || !audio) return;
+    this.tracer(r, poste, 'Message vocal au patient');
     this.replique(r, 'soignant', `Message vocal (${Math.max(1, Math.round(dureeS))} s)`);
     this.journal(r, 'message', 'Infirmière : message vocal', 'bleu');
     this.io.to(`boitier:${n}`).emit('boitier:audio', { chambre: n, audio, mime });
     this.diffuser();
   }
 
-  ajouterNote(n: string, auteur: string, texte: string) {
+  ajouterNote(n: string, auteur: string, texte: string, poste: string) {
     const r = this.r(n);
     texte = (texte ?? '').trim().slice(0, 600);
     if (!r || !texte) return;
+    this.tracer(r, poste, `Retour soignant ajouté (${(auteur ?? 'Soignant').slice(0, 40)})`);
     const avant = this.risque(r).niveau;
     const t = Date.now();
     r.ch.notes.push({ id: this.id(), auteur: (auteur ?? 'Soignant').slice(0, 40), texte, heure: heure(t), at: t });
@@ -631,13 +669,25 @@ export class Clinique {
     this.diffuser();
   }
 
+  /** Un poste infirmier ouvre un onglet du dossier : tracé (une fois toutes les 2 min par poste et onglet). */
+  consultation(n: string, onglet: string, poste: string) {
+    const r = this.r(n);
+    if (!r || !(onglet in ONGLETS_TRACES)) return;
+    const action = `Consultation : ${ONGLETS_TRACES[onglet as OngletTrace]}`;
+    const deja = r.ch.acces.filter((a) => a.poste === poste && a.action === action).at(-1);
+    if (deja && Date.now() - deja.at < 120_000) return;
+    this.tracer(r, poste, action);
+    this.diffuser();
+  }
+
   /**
    * Joue la « situation simulée » du dataset pour cette chambre : une suite de postures, de mouvements
    * et de réponses du patient, comme si le boîtier les voyait et les entendait.
    */
-  situation(n: string) {
+  situation(n: string, poste?: string) {
     const r = this.r(n);
-    if (!r) return;
+    if (!r || r.ch.visite) return;
+    if (poste) this.tracer(r, poste, 'Situation du dataset rejouée (démo)');
     const s = r.patient.dossier.situation.toLowerCase();
     type Pas = [number, () => void];
     const sim = (q: Simulation) => () => this.simuler(n, q);

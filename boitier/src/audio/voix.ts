@@ -1,5 +1,7 @@
 // Voix du boîtier : synthèse neuronale Piper (locale, plusieurs voix au choix),
-// avec repli sur la voix du système si Piper ne peut pas se charger.
+// avec repli sur une voix du système INSTALLÉE SUR L'APPAREIL. Les voix « en ligne » de Chrome
+// (ex. « Google français ») enverraient à un serveur le nom du patient et les conseils tirés de son dossier :
+// elles sont exclues. Sans voix locale, le boîtier n'affiche que les sous-titres.
 import { VOIX_PIPER, arreter, debloquerAudio, jouer, prechauffer, synthetiser, voixPiperParId, type Son } from './piper';
 
 export type Moteur = 'piper' | 'systeme';
@@ -49,10 +51,15 @@ export function surEtatPiper(f: (e: EtatPiper) => void) {
 /** À appeler au clic d'activation : débloque l'audio et charge les voix choisies. */
 export async function preparer(r: ReglagesVoix) {
   debloquerAudio();
-  try {
-    speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-  } catch {
-    /* pas de synthèse système */
+  const v = voixSysteme(r, false);
+  if (v) {
+    try {
+      const u = new SpeechSynthesisUtterance('');
+      u.voice = v;
+      speechSynthesis.speak(u);
+    } catch {
+      /* pas de synthèse système */
+    }
   }
   if (r.moteur !== 'piper') return;
   if (etatPiper !== 'pret') changer('chargement');
@@ -69,16 +76,16 @@ export async function preparer(r: ReglagesVoix) {
 
 // ───────────── Voix du système (repli) ─────────────
 
-/** Voix françaises du système, les voix locales d'abord. */
+/** Voix françaises installées sur l'appareil (jamais de voix en ligne). */
 export function voixFrancaises(): SpeechSynthesisVoice[] {
   if (!('speechSynthesis' in window)) return [];
   return speechSynthesis
     .getVoices()
-    .filter((v) => v.lang.toLowerCase().startsWith('fr'))
-    .sort((a, b) => Number(b.localService) - Number(a.localService) || score(b) - score(a));
+    .filter((v) => v.localService && v.lang.toLowerCase().startsWith('fr'))
+    .sort((a, b) => score(b) - score(a));
 }
 const score = (v: SpeechSynthesisVoice) =>
-  (/premium|enhanced|amélior|natural|neural/i.test(v.name) ? 4 : 0) + (/amélie|thomas|audrey|aurélie|marie|daniel|google/i.test(v.name) ? 2 : 0) + (v.lang === 'fr-FR' ? 1 : 0);
+  (/premium|enhanced|amélior|natural|neural/i.test(v.name) ? 4 : 0) + (/amélie|thomas|audrey|aurélie|marie|daniel/i.test(v.name) ? 2 : 0) + (v.lang === 'fr-FR' ? 1 : 0);
 
 function voixSysteme(r: ReglagesVoix, soignant: boolean): SpeechSynthesisVoice | undefined {
   const liste = voixFrancaises();
@@ -88,11 +95,15 @@ function voixSysteme(r: ReglagesVoix, soignant: boolean): SpeechSynthesisVoice |
 
 function direSysteme(texte: string, r: ReglagesVoix, soignant: boolean): Promise<void> {
   return new Promise((ok) => {
-    if (!('speechSynthesis' in window)) return ok();
+    const v = 'speechSynthesis' in window ? voixSysteme(r, soignant) : undefined;
+    // Pas de voix locale : on ne laisse pas Chrome choisir une voix en ligne. Temps de lecture des sous-titres.
+    if (!v) {
+      setTimeout(ok, 1200 + texte.length * 60);
+      return;
+    }
     const u = new SpeechSynthesisUtterance(texte);
     u.lang = 'fr-FR';
-    const v = voixSysteme(r, soignant);
-    if (v) u.voice = v;
+    u.voice = v;
     u.rate = r.debit;
     u.pitch = r.hauteur;
     let fini = false;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { EtatGlobal } from '../../shared/types';
+import type { EtatGlobal, OngletTrace } from '../../shared/types';
 
 // Une seule connexion par onglet, même origine (proxy Vite en dev, Fastify en prod).
 export const socket = io({ transports: ['websocket', 'polling'] });
@@ -15,6 +15,22 @@ socket.on('state', (e: EtatGlobal) => {
 });
 
 export const maintenantServeur = () => Date.now() + decalage;
+
+/** Identifiant stable de ce poste infirmier (registre des accès), gardé dans ce navigateur. */
+function idPoste() {
+  const CLE = 'alad2:poste';
+  let id = localStorage.getItem(CLE);
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(CLE, id);
+  }
+  return id;
+}
+
+// Le multiplexe se présente comme poste infirmier : sans cela, le serveur n'envoie aucun dossier.
+const hello = () => socket.emit('multiplexe:hello', { poste: idPoste() });
+socket.on('connect', hello);
+if (socket.connected) hello();
 
 export function useEtat() {
   const [etat, setEtat] = useState<EtatGlobal | null>(dernierEtat);
@@ -55,6 +71,7 @@ export const infirmiere = {
     socket.emit('soignant:audio', { chambre, audio, mime, duree }),
   visite: (chambre: string, active: boolean) => socket.emit('chambre:visite', { chambre, active }),
   note: (chambre: string, auteur: string, texte: string) => socket.emit('note:ajouter', { chambre, auteur, texte }),
+  consultation: (chambre: string, onglet: OngletTrace) => socket.emit('acces:consultation', { chambre, onglet }),
   reset: () => socket.emit('demo:reset'),
   /** Joue la « situation simulée » du dataset pour cette chambre. */
   situation: (chambre: string) => socket.emit('demo:situation', { chambre }),

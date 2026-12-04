@@ -5,7 +5,9 @@ Démo hackathon IA en santé. **Deux applications séparées** qui se parlent pa
 - **Le multiplexe** (`multiplexe/`, port **3000**) : l’écran du poste des infirmières. Les 30 chambres du dataset, leurs alertes avec la **raison en icône**, des notifications, « J’y vais », parler au patient, et pour chaque chambre : **analyse IA du risque de chute**, dossier, retours soignants, journal de la nuit. C’est aussi le serveur : il décide des alertes et de ce que dit le boîtier.
 - **Le boîtier Alad’2 simulé sur PC** (`boitier/`, port **3001**) : lumière, haut-parleur (voix neuronales Piper), micro, caméra (squelette seulement). Il peut tourner sur un autre ordinateur : il se connecte au multiplexe par son adresse.
 
-La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. Tout tourne en local, y compris la synthèse vocale.
+La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. Tout tourne en local, y compris la synthèse et la reconnaissance vocales.
+
+**RGPD** : chaque boîtier ne reçoit que sa chambre (jamais le dossier), le mode visite coupe la caméra, et chaque accès au dossier est tracé dans l’onglet **Accès** du multiplexe. Détails et limites du prototype : [RGPD.md](RGPD.md).
 
 ## Lancer
 
@@ -25,7 +27,7 @@ Ouvrir dans **Chrome** :
 
 Sur le boîtier, cliquer **« Activer le boîtier »** et **autoriser la caméra et le micro**. Sur le multiplexe, cliquer une fois pour activer le son.
 
-**Boîtier sur un autre ordinateur** : sur ce PC, `npm install && npm run boitier`, puis ouvrir `http://localhost:3001/?multiplexe=http://<ip du multiplexe>:3000` (l’adresse est retenue ; elle se change aussi dans les réglages `V`). Chambre surveillée : `?chambre=17` ou les réglages.
+**Boîtier sur un autre ordinateur** : sur ce PC, `npm install && npm run boitier`, puis ouvrir `http://localhost:3001/?multiplexe=http://<ip du multiplexe>:3000` et confirmer l’adresse (elle est alors retenue ; elle se change aussi dans les réglages `V`). Chambre surveillée : `?chambre=17` ou les réglages.
 
 Lancer une seule application : `npm run multiplexe` ou `npm run boitier`. Développement : `npm run dev` (multiplexe sur http://localhost:5173, boîtier sur http://localhost:5174).
 
@@ -62,12 +64,15 @@ Les patients viennent du fichier Excel fourni : `multiplexe/data/Hackathon_Chute
 - Onglet **Analyse IA** : le niveau (Faible / Intermédiaire / Haut) et **pourquoi** en une phrase, les critères remplis avec leur source (dossier, soignants, boîtier), les mouvements anormaux, les facteurs aggravants en icônes, et **4 actions à faire**. L’algorithme complet est replié en bas.
 - Onglet **Soignants** : ajouter *« Malaise en se levant ce matin »* → le risque monte en direct.
 - Filtres au-dessus des chambres : En alerte, Risque haut, Aile gauche / droite.
+- Bouton **Visite** d’une chambre : la caméra du boîtier s’arrête et les alertes sont suspendues. Onglet **Accès** : qui a consulté ou agi sur la chambre, et quand (sans le contenu).
 
 ## Voix
 
 Réglages du boîtier (`V`) :
 - **Voix neuronales Piper** (locales, sans Internet) : Camille, Jessica (femmes), Tom, Pierre, Gilles (hommes). Une voix pour Alad’2, une autre pour les messages de l’infirmière. Débit réglable, boutons d’essai.
-- **Voix du système** : en secours (utilisée automatiquement si les voix Piper ne se chargent pas).
+- **Voix du système** : en secours (utilisée automatiquement si les voix Piper ne se chargent pas). Seules les voix installées sur l’ordinateur sont utilisées, jamais les voix en ligne ; sinon, sous-titres seulement.
+
+Le micro n’utilise que la reconnaissance vocale de Chrome **sur l’appareil**. Si elle n’est pas disponible, le boîtier affiche « Micro coupé · boutons » : on répond avec les boutons de secours.
 
 ## Analyse corporelle étendue : mouvements anormaux
 

@@ -1,51 +1,77 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { EtatGlobal, MesureBoitier, MouvementBoitier } from '../../shared/types';
+import type { MesureBoitier, MouvementBoitier, VueBoitier } from '../../shared/types';
 
 // Le boîtier est une application à part : il se connecte au multiplexe par le réseau.
 // Adresse, par ordre de priorité : ?multiplexe=http://ip:3000 dans l'URL (retenue sur ce poste),
 // l'adresse retenue, celle donnée par le serveur du boîtier (variable MULTIPLEXE), sinon le port 3000 de cette machine.
 const CLE = 'alad2:multiplexe';
-const parUrl = new URLSearchParams(location.search).get('multiplexe');
-if (parUrl) localStorage.setItem(CLE, parUrl);
 const defaut = (window as unknown as { __MULTIPLEXE__?: string }).__MULTIPLEXE__;
 
-export const multiplexe = parUrl || localStorage.getItem(CLE) || defaut || `${location.protocol}//${location.hostname}:3000`;
+/** Adresse http(s) valide, réduite à son origine (pas de chemin). */
+export function adresseValide(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
 
-export function changerMultiplexe(url: string) {
-  if (url.trim()) localStorage.setItem(CLE, url.trim());
-  else localStorage.removeItem(CLE);
+// Une adresse passée dans l'URL n'est jamais retenue en silence : un lien piégé pourrait sinon
+// brancher le boîtier sur un faux multiplexe. On la fait confirmer, puis on la retire de l'URL.
+(() => {
   const u = new URL(location.href);
+  const demandee = u.searchParams.get('multiplexe');
+  if (demandee === null) return;
+  const a = adresseValide(demandee);
+  if (a && a !== localStorage.getItem(CLE) && confirm(`Connecter ce boîtier au multiplexe ${a} ?\n\nN’acceptez que si cette adresse est celle du poste infirmier de votre service.`)) {
+    localStorage.setItem(CLE, a);
+  }
   u.searchParams.delete('multiplexe');
-  location.href = u.toString();
+  history.replaceState(null, '', u.toString());
+})();
+
+export const multiplexe = adresseValide(localStorage.getItem(CLE) ?? '') ?? defaut ?? `${location.protocol}//${location.hostname}:3000`;
+
+/** Changement d'adresse depuis les réglages (action explicite de l'équipe). Vide = adresse par défaut. */
+export function changerMultiplexe(url: string): boolean {
+  if (!url.trim()) localStorage.removeItem(CLE);
+  else {
+    const a = adresseValide(url);
+    if (!a) return false;
+    localStorage.setItem(CLE, a);
+  }
+  location.reload();
+  return true;
 }
 
 export const socket = io(multiplexe, { transports: ['websocket'] });
 
-let dernierEtat: EtatGlobal | null = null;
-socket.on('state', (e: EtatGlobal) => {
-  dernierEtat = e;
+let derniereVue: VueBoitier | null = null;
+socket.on('boitier:vue', (v: VueBoitier | null) => {
+  derniereVue = v;
 });
 
-export function useEtat() {
-  const [etat, setEtat] = useState<EtatGlobal | null>(dernierEtat);
+/** Le boîtier ne reçoit que sa chambre (la présentation se fait par boitier.hello). */
+export function useVueBoitier() {
+  const [vue, setVue] = useState<VueBoitier | null>(derniereVue);
   const [connecte, setConnecte] = useState(socket.connected);
   useEffect(() => {
-    const surEtat = (e: EtatGlobal) => setEtat(e);
+    const surVue = (v: VueBoitier | null) => setVue(v);
     const surCo = () => setConnecte(true);
     const surDeco = () => setConnecte(false);
-    socket.on('state', surEtat);
+    socket.on('boitier:vue', surVue);
     socket.on('connect', surCo);
     socket.on('disconnect', surDeco);
-    if (dernierEtat) setEtat(dernierEtat);
     setConnecte(socket.connected);
     return () => {
-      socket.off('state', surEtat);
+      socket.off('boitier:vue', surVue);
       socket.off('connect', surCo);
       socket.off('disconnect', surDeco);
     };
   }, []);
-  return { etat, connecte };
+  return { vue, connecte };
 }
 
 export type Simulation = 'agite' | 'assis' | 'debout' | 'chute' | 'couche' | 'instable';
@@ -53,10 +79,11 @@ export type Simulation = 'agite' | 'assis' | 'debout' | 'chute' | 'couche' | 'in
 export const boitier = {
   hello: (chambre: string) => socket.emit('boitier:hello', { chambre }),
   mesure: (m: MesureBoitier) => socket.emit('boitier:mesure', m),
+  // Le serveur utilise la chambre annoncée par hello ; la chambre envoyée ici n'est qu'indicative.
   mouvement: (m: MouvementBoitier) => socket.emit('boitier:mouvement', m),
   parole: (chambre: string, texte: string) => socket.emit('boitier:parole', { chambre, texte }),
   silence: (chambre: string, id: number) => socket.emit('boitier:silence', { chambre, id }),
   etat: (chambre: string, parle: boolean, ecoute: boolean) => socket.emit('boitier:etat', { chambre, parle, ecoute }),
   simuler: (chambre: string, quoi: Simulation) => socket.emit('boitier:simuler', { chambre, quoi }),
-  situation: (chambre: string) => socket.emit('demo:situation', { chambre }),
+  situation: (chambre: string) => socket.emit('boitier:situation', { chambre }),
 };
