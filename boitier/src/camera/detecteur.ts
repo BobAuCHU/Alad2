@@ -36,7 +36,7 @@ export const REGLAGES = {
   cuisseDebout: 0.55, // longueur verticale de cuisse / tronc au-delà → debout
   cuisseAssise: 0.35, // en-deçà → assise
   monteeDebout: 0.45, // épaules montées de X × tronc depuis la position assise → debout
-  seuilAgitation: 0.22, // énergie de mouvement
+  seuilAgitation: 0.55, // énergie de mouvement
   dureeAgitationMs: 1200,
   stabilite: { absent: 1500, allongee: 900, assise: 1000, debout: 700, au_sol: 700 } as Record<PostureCam, number>,
   // ── Mouvements anormaux (analyse corporelle étendue) ──
@@ -93,8 +93,8 @@ export class Detecteur {
   constructor(
     private surMesure: (m: Mesure) => void,
     private surEtat: (e: EtatCamera) => void,
-    private surMouvement: (type: MouvementAnormal, detail: string) => void = () => {},
-  ) {}
+    private surMouvement: (type: MouvementAnormal, detail: string) => void = () => { },
+  ) { }
 
   private changerEtat(e: EtatCamera, erreur = '') {
     this.etat = e;
