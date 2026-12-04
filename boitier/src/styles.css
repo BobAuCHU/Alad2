@@ -34,7 +34,9 @@
 .bx-pastille.pause { color: var(--ambre); }
 .bx-icone { border: 0; background: rgba(255, 255, 255, 0.08); color: #e6eef5; border-radius: 0.6rem; padding: 0.45rem 0.55rem; display: grid; place-items: center; }
 
-.bx-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; padding: 0 2rem; min-height: 0; }
+/* Largeur réservée à la vue du capteur (à droite) : le centre se répartit dans l'espace restant. */
+.bx { --panneau: 38rem; }
+.bx-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; padding: 0 2rem; padding-right: calc(var(--panneau) + 2.5rem); min-height: 0; }
 
 /* Le galet lumineux */
 .bx-galet { position: relative; width: 22rem; height: 15rem; display: grid; place-items: center; }
@@ -90,22 +92,22 @@
 .bx-info { margin: 0; color: var(--ambre); font-size: 1rem; }
 
 /* Vue capteur */
-.bx-capteur { position: absolute; right: 1.4rem; top: 5rem; width: 18rem; z-index: 2; display: flex; flex-direction: column; gap: 0.35rem; }
-.bx-capteur small { color: #6f8aa3; font-size: 0.72rem; text-align: center; }
-.bx-capteur small.bx-transmis { font-weight: 600; }
+.bx-capteur { position: absolute; right: 1.4rem; top: 5rem; width: var(--panneau); z-index: 2; display: flex; flex-direction: column; gap: 0.5rem; }
+.bx-capteur small { color: #6f8aa3; font-size: 0.9rem; text-align: center; }
+.bx-capteur small.bx-transmis { font-weight: 600; font-size: 1rem; }
 .bx-capteur small.bx-transmis.ok { color: #7fd1a0; }
 .bx-capteur small.bx-transmis.ko { color: #ff9a8a; }
-.bx-capteur-vue { position: relative; border-radius: 0.8rem; overflow: hidden; background: rgba(4, 10, 18, 0.75); border: 1px solid rgba(127, 209, 255, 0.15); aspect-ratio: 4 / 3; }
+.bx-capteur-vue { position: relative; border-radius: 1rem; overflow: hidden; background: rgba(4, 10, 18, 0.75); border: 1px solid rgba(127, 209, 255, 0.2); aspect-ratio: 4 / 3; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.35); }
 .bx-capteur-vue canvas { width: 100%; height: 100%; display: block; }
 .bx-capteur-posture {
   position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
+  left: 0.7rem;
+  bottom: 0.7rem;
   background: var(--pc);
   color: #06101c;
   font-weight: 800;
-  font-size: 0.85rem;
-  padding: 0.2rem 0.55rem;
+  font-size: 1.35rem;
+  padding: 0.3rem 0.9rem;
   border-radius: 999px;
   display: flex;
   gap: 0.35rem;
@@ -139,7 +141,7 @@
 .bx-reglages {
   position: absolute;
   top: 4.6rem;
-  right: 20.6rem;
+  right: calc(var(--panneau) + 2.6rem);
   width: 24rem;
   z-index: 5;
   background: #10233a;

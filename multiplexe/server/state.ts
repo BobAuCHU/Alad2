@@ -142,14 +142,14 @@ export class Clinique {
    * Lève ou aggrave l'alerte d'une chambre. « J'y vais » reste acquis jusqu'à la prise en charge :
    * l'infirmière n'a pas à recliquer si la situation s'aggrave, elle voit seulement la nouvelle raison.
    */
-  private alerter(r: Interne, couleur: CouleurAlerte, titre: string, raison: RaisonAlerte, nouvelle = false) {
+  private alerter(r: Interne, couleur: CouleurAlerte, titre: string, raison: RaisonAlerte, nouvelle = false, notifierAlerte = true) {
     const rang = { jaune: 1, orange: 2, rouge: 3 };
     const monte = nouvelle || !r.ch.alerte || rang[couleur] > rang[r.ch.alerte];
     if (monte || r.ch.alerte !== couleur) r.ch.alerteDepuis = Date.now();
     r.ch.alerte = couleur;
     r.ch.alerteTitre = titre;
     r.ch.alerteRaison = raison;
-    if (monte) {
+    if (monte && notifierAlerte) {
       this.notifier(r, {
         couleur,
         raison,
@@ -333,6 +333,16 @@ export class Clinique {
     if (m.posture !== 'absent') c.posture = m.posture;
     c.agitation = m.agitation;
 
+    // Notifications de transition, dès la première fois et même si la surveillance n'est pas encore armée :
+    // lever → alerte rouge ; s'asseoir → alerte non urgente (jaune).
+    if (m.posture !== avant && m.posture === 'debout') {
+      c.levers++;
+      const n = c.levers === 1 ? 'Premier lever de la nuit' : `Lever n° ${c.levers} de la nuit`;
+      this.notifier(r, { couleur: 'rouge', raison: 'debout', titre: 'Debout seul', detail: c.soignantEnRoute ? `${n} · infirmière déjà en route` : n });
+    } else if (m.posture !== avant && m.posture === 'assise') {
+      this.notifier(r, { couleur: 'jaune', raison: 'assis', titre: 'Assis au bord du lit', detail: c.soignantEnRoute ? 'Infirmière déjà en route' : undefined });
+    }
+
     // Chute brusque (hanches tombées d'un coup) : on alerte toujours, même hors surveillance (ex. juste après une prise en charge).
     if (m.posture === 'au_sol' && m.brusque && c.statut !== 'chute') {
       c.arme = true;
@@ -443,7 +453,8 @@ export class Clinique {
 
   private assis(r: Interne) {
     r.ch.statut = r.ch.intention ? 'attente' : 'assis';
-    this.alerter(r, 'orange', r.ch.intention ? LIBELLE_INTENTION[r.ch.intention] : 'Tente de se lever · assis au bord du lit', 'assis');
+    // Assis au bord du lit : alerte non urgente (jaune). La notification est émise à la transition, dans mesure().
+    this.alerter(r, 'jaune', r.ch.intention ? LIBELLE_INTENTION[r.ch.intention] : 'Assis au bord du lit', 'assis', false, false);
     this.journal(r, 'assis', 'S’assoit au bord du lit', 'orange');
     if (!r.ch.intention && !r.attente) this.poserQuestion(r);
   }
@@ -458,10 +469,10 @@ export class Clinique {
   private debout(r: Interne) {
     const c = r.ch;
     c.statut = 'debout';
-    c.levers++;
     c.lumiere = true;
     const motif = c.intention ? LIBELLE_INTENTION[c.intention] : 'motif inconnu';
-    this.alerter(r, 'rouge', `Debout seul · ${motif}`, 'debout');
+    // La notification « debout » est émise à la transition, dans mesure() (y compris hors surveillance).
+    this.alerter(r, 'rouge', `Debout seul · ${motif}`, 'debout', false, false);
     this.journal(r, 'debout', `Debout seul avant l’arrivée de l’infirmière (${motif.toLowerCase()}) · lumière allumée`, 'rouge');
     this.dire(r, A.conseilsDebout(r.patient, c.intention).join(' '), { interrompre: true });
   }

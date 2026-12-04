@@ -37,10 +37,17 @@ export const REGLAGES = {
   basImage: 0.7, // sans hauteur de lit connue : hanches plus bas que ça dans l'image (couché) → au sol
   sousLit: 0.4, // couché avec les hanches plus bas que le lit de X × tronc (min. 0,1 image) → au sol
   chuteHanches: 0.5, // hanches descendues de X × tronc (min. 0,15 image) en 1,5 s → chute brusque
-  cuisseDebout: 0.55, // longueur verticale de cuisse / tronc au-delà → debout
-  cuisseAssise: 0.35, // en-deçà → assise
-  jambeDebout: 1.25, // hanches → chevilles / tronc au-delà → debout
-  jambeAssise: 0.95, // en-deçà → assise
+  // Jambes : mesurées en largeurs d'épaules (elles ne se raccourcissent pas quand on se penche vers la caméra,
+  // contrairement au tronc). Debout : cuisse ≈ 1,1 et hanches → chevilles ≈ 2,2. Assis : cuisse ≈ 0, chevilles ≈ 1,1.
+  cuisseDebout: 0.6, // genou nettement sous la hanche → debout
+  cuisseAssise: 0.35, // genou à hauteur de hanche → assis
+  jambeDebout: 1.6, // hanches → chevilles au-delà → debout
+  jambeAssise: 1.3, // hanches → chevilles en-deçà → assis
+  jambeSol: 0.5, // chevilles à hauteur de hanche (jambes étendues à plat)…
+  solY: 0.85, // …et au niveau du sol de l'image → assis par terre (au sol)
+  angleAssisPenche: 75, // tronc incliné jusqu'à ça, chevilles bien plus bas que les hanches → assis penché, pas couché
+  jambeAssisPenche: 0.8, // chevilles plus bas que les hanches de X largeurs d'épaules
+  aspect: 4 / 3, // image 640 × 480 : 1 unité horizontale normalisée ≈ 4/3 d'unité verticale (pour comparer des longueurs)
   monteeDebout: 0.35, // épaules montées de X × tronc depuis la position assise → debout
   visible: 0.5, // visibilité minimale d'un point (MediaPipe invente les points hors champ)
   majorite: 0.6, // part des images d'une posture sur sa durée de stabilité pour l'adopter (résiste aux images parasites)
@@ -225,6 +232,13 @@ export class Detecteur {
         angle = (Math.atan2(Math.abs(dx), Math.abs(dy)) * 180) / Math.PI;
         // Tête plus basse que les hanches : forcément couché / au sol
         const teteEnBas = vis(lm[0]) > 0.4 && lm[0].y > H.y + 0.05;
+        // Unité de mesure des jambes : largeur d'épaules (ramenée à l'échelle verticale), sinon le tronc.
+        const largeur = Math.abs(lm[11].x - lm[12].x) * R.aspect;
+        const unite = Math.max(largeur, tronc * 0.8);
+        const A = milieuVu(lm[27], lm[28]);
+        const chevilles = A ? (A.y - H.y) / unite : null; // > 0 : chevilles plus bas que les hanches
+        // Assis penché vers l'avant ou sur le côté : chevilles bien plus bas que les hanches, tronc pas à plat.
+        const assisPenche = chevilles !== null && chevilles > R.jambeAssisPenche && angle < R.angleAssisPenche;
 
         this.hanchesRecentes.push({ t: now, y: H.y });
         this.hanchesRecentes = this.hanchesRecentes.filter((h) => now - h.t < 1500);
@@ -233,20 +247,24 @@ export class Detecteur {
         if (H.y - plusHaut > Math.max(0.15, R.chuteHanches * this.dernierTronc)) this.brusqueA = now;
         const brusque = now - this.brusqueA < 2000;
 
-        if (angle > R.angleCouche || teteEnBas) {
+        if (!assisPenche && (angle > R.angleCouche || teteEnBas)) {
           // Couché : au lit ou au sol ? On compare à la hauteur du lit plutôt qu'à une position fixe dans l'image.
           const lit = this.hanchesLit;
           const sousLeLit = lit !== null ? H.y > lit + Math.max(0.1, R.sousLit * this.dernierTronc) : H.y > R.basImage;
           brute = sousLeLit || brusque || this.stable === 'debout' || this.stable === 'au_sol' ? 'au_sol' : 'allongee';
-        } else if (angle < R.angleDroit) {
+        } else if (assisPenche || angle < R.angleDroit) {
           this.dernierTronc = this.dernierTronc * 0.9 + tronc * 0.1;
           const K = milieuVu(lm[25], lm[26]);
-          const A = milieuVu(lm[27], lm[28]);
-          const cuisse = K ? (K.y - H.y) / tronc : null;
-          const jambe = A ? (A.y - H.y) / tronc : null;
-          if ((cuisse !== null && cuisse > R.cuisseDebout) || (jambe !== null && jambe > R.jambeDebout)) brute = 'debout';
-          else if ((cuisse !== null && cuisse < R.cuisseAssise) || (jambe !== null && jambe < R.jambeAssise)) brute = 'assise';
-          else if (cuisse !== null || jambe !== null) brute = this.stable === 'debout' || this.stable === 'assise' ? this.stable : 'assise';
+          const cuisse = K ? (K.y - H.y) / unite : null;
+          const jambesVues = cuisse !== null || chevilles !== null;
+          const debout = (cuisse !== null && cuisse > R.cuisseDebout) || (chevilles !== null && chevilles > R.jambeDebout);
+          // Chevilles au niveau du sol de l'image, à hauteur de hanches : assis par terre (ou jambes étendues au sol).
+          const sol = chevilles !== null && A !== null && chevilles < R.jambeSol && A.y > R.solY;
+          const assise = (cuisse !== null && cuisse < R.cuisseAssise) || (chevilles !== null && chevilles < R.jambeAssise);
+          if (debout) brute = 'debout';
+          else if (sol) brute = 'au_sol';
+          else if (assise) brute = 'assise';
+          else if (jambesVues) brute = this.stable === 'debout' || this.stable === 'assise' ? this.stable : 'assise';
           else {
             // Caméra proche (jambes hors champ) : assise, sauf si les épaules sont nettement montées depuis la position assise.
             const ref = this.epaulesAssise;
@@ -254,8 +272,9 @@ export class Detecteur {
             // Debout puis épaules revenues à la hauteur assise : rassis.
             if (ref && this.stable === 'debout' && S.y > ref.y - 0.15 * ref.tronc) brute = 'assise';
           }
-          if (brute === 'assise' && this.stable === 'assise') {
-            // Référence lissée (une image parasite ne la déplace pas).
+          // Référence lissée (une image parasite ne la déplace pas). Mise à jour seulement quand les jambes
+          // confirment la position assise : sinon elle suivrait les épaules pendant le lever et le masquerait.
+          if (brute === 'assise' && this.stable === 'assise' && jambesVues) {
             const r = this.epaulesAssise;
             this.epaulesAssise = r ? { y: r.y * 0.9 + S.y * 0.1, tronc: r.tronc * 0.9 + tronc * 0.1 } : { y: S.y, tronc };
             this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.9 + H.y * 0.1;
