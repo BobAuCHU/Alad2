@@ -47,7 +47,10 @@ export const REGLAGES = {
   solY: 0.85, // …et au niveau du sol de l'image → assis par terre (au sol)
   angleAssisPenche: 75, // tronc incliné jusqu'à ça, chevilles bien plus bas que les hanches → assis penché, pas couché
   jambeAssisPenche: 0.8, // chevilles plus bas que les hanches de X largeurs d'épaules
-  aspect: 4 / 3, // image 640 × 480 : 1 unité horizontale normalisée ≈ 4/3 d'unité verticale (pour comparer des longueurs)
+  aspect: 4 / 3, // ratio par défaut (640 × 480). Le vrai ratio du flux est lu à l'ouverture de la caméra : 1 unité horizontale ≈ `aspect` unité verticale.
+  tailleMin: 0.2, // une personne est comptée si son squelette fait au moins X de l'image (couché, il s'étend en largeur)
+  memePersonne: 0.15, // deux squelettes dont les épaules sont à moins de X de l'image sont la même personne
+  presenceStableMs: 3000, // le nombre de personnes doit rester le même pendant X ms avant d'être signalé
   monteeDebout: 0.35, // épaules montées de X × tronc depuis la position assise → debout
   visible: 0.5, // visibilité minimale d'un point (MediaPipe invente les points hors champ)
   majorite: 0.6, // part des images d'une posture sur sa durée de stabilité pour l'adopter (résiste aux images parasites)
@@ -84,6 +87,49 @@ const dansImage = (l: NormalizedLandmark | undefined) => !!l && vis(l) > REGLAGE
 const milieuVu = (a: NormalizedLandmark, b: NormalizedLandmark) =>
   dansImage(a) && dansImage(b) ? mid(a, b) : dansImage(a) ? { x: a.x, y: a.y, v: vis(a) } : dansImage(b) ? { x: b.x, y: b.y, v: vis(b) } : null;
 
+/**
+ * Personnes présentes dans l'image, parmi les squelettes détectés. Un squelette compte s'il a les épaules visibles
+ * et s'il est assez grand. Deux squelettes dont les épaules sont au même endroit ne comptent qu'une fois.
+ */
+export function personnesVues(poses: NormalizedLandmark[][]): NormalizedLandmark[][] {
+  const candidats = poses
+    .filter((lm) => lm && lm.length >= 29 && vis(lm[11]) > 0.5 && vis(lm[12]) > 0.5)
+    .map((lm) => {
+      const pts = lm.filter((l) => vis(l) > 0.5);
+      const largeur = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+      const hauteur = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+      return { lm, taille: Math.max(largeur, hauteur), centre: mid(lm[11], lm[12]) };
+    })
+    .filter((c) => c.taille >= REGLAGES.tailleMin)
+    .sort((a, b) => b.taille - a.taille);
+  const retenus: typeof candidats = [];
+  for (const c of candidats) {
+    if (retenus.some((r) => Math.hypot(r.centre.x - c.centre.x, r.centre.y - c.centre.y) < REGLAGES.memePersonne)) continue;
+    retenus.push(c);
+  }
+  return retenus.map((r) => r.lm);
+}
+
+/**
+ * La personne suivie : celle dont le centre des épaules est le plus proche de la précédente image,
+ * sinon la plus grande (la plus proche de la caméra). Les autres personnes sont comptées mais pas analysées.
+ */
+export function choisirPrincipal(personnes: NormalizedLandmark[][], precedent: { x: number; y: number } | null): NormalizedLandmark[] | undefined {
+  if (!personnes.length) return undefined;
+  if (!precedent) return personnes[0];
+  let meilleure = personnes[0];
+  let meilleureDistance = Infinity;
+  for (const lm of personnes) {
+    const c = mid(lm[11], lm[12]);
+    const d = Math.hypot(c.x - precedent.x, c.y - precedent.y);
+    if (d < meilleureDistance) {
+      meilleure = lm;
+      meilleureDistance = d;
+    }
+  }
+  return meilleure;
+}
+
 export class Detecteur {
   etat: EtatCamera = 'eteinte';
   modeleCharge = false;
@@ -115,10 +161,20 @@ export class Detecteur {
   private fenetre: { t0: number; xs: number[]; angles: number[]; images: number } | null = null;
   private tentatives: number[] = [];
 
+  /** Ratio largeur / hauteur du flux de la caméra (lu à l'ouverture). */
+  ratio = REGLAGES.aspect;
+  /** Nombre de personnes présentes (stabilisé), tel que signalé. */
+  personnes = 0;
+  private centrePrec: { x: number; y: number } | null = null;
+  private presenceCandidate = { valeur: 0, depuis: 0 };
+  private presenceSignalee = -1;
+
   constructor(
     private surMesure: (m: Mesure) => void,
     private surEtat: (e: EtatCamera) => void,
     private surMouvement: (type: MouvementAnormal, detail: string) => void = () => { },
+    /** Appelé quand le nombre de personnes présentes change (stabilisé), y compris 0. */
+    private surPresence: (n: number) => void = () => { },
   ) { }
 
   private changerEtat(e: EtatCamera, erreur = '') {
@@ -137,7 +193,8 @@ export class Detecteur {
         const options = (delegate: 'GPU' | 'CPU') => ({
           baseOptions: { modelAssetPath: '/mediapipe/pose_landmarker_lite.task', delegate },
           runningMode: 'VIDEO' as const,
-          numPoses: 1,
+          // Plusieurs personnes possibles : on compte, on n'analyse que la personne suivie.
+          numPoses: 3,
           minPoseDetectionConfidence: 0.5,
           minPosePresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
@@ -154,6 +211,8 @@ export class Detecteur {
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false,
       });
+      const reglages = this.flux.getVideoTracks()[0]?.getSettings();
+      if (reglages?.width && reglages?.height) this.ratio = reglages.width / reglages.height;
       const video = document.createElement('video');
       video.muted = true;
       video.playsInline = true;
@@ -181,6 +240,9 @@ export class Detecteur {
     this.flux = null;
     this.video = null;
     this.dernierTemps = -1;
+    this.centrePrec = null;
+    this.personnes = 0;
+    this.presenceSignalee = -1;
     if (this.etat !== 'erreur') this.changerEtat('eteinte');
   }
 
@@ -209,9 +271,26 @@ export class Detecteur {
     } catch {
       return;
     }
-    const lm = res.landmarks?.[0];
-    this.analyser(lm, now);
+    const personnes = personnesVues((res.landmarks ?? []) as NormalizedLandmark[][]);
+    this.compterPresence(personnes.length, now);
+    const principal = choisirPrincipal(personnes, this.centrePrec);
+    this.centrePrec = principal ? mid(principal[11], principal[12]) : null;
+    this.analyser(principal, now);
   };
+
+  /** Le nombre de personnes ne compte que s'il reste le même assez longtemps : pas de faux positif sur une image. */
+  private compterPresence(n: number, now: number) {
+    const c = this.presenceCandidate;
+    if (n !== c.valeur) {
+      this.presenceCandidate = { valeur: n, depuis: now };
+      return;
+    }
+    this.personnes = n;
+    if (n !== this.presenceSignalee && now - c.depuis >= REGLAGES.presenceStableMs) {
+      this.presenceSignalee = n;
+      this.surPresence(n);
+    }
+  }
 
   /** Public pour les tests (squelettes simulés). */
   analyser(lm: NormalizedLandmark[] | undefined, now: number) {
@@ -233,7 +312,7 @@ export class Detecteur {
         // Tête plus basse que les hanches : forcément couché / au sol
         const teteEnBas = vis(lm[0]) > 0.4 && lm[0].y > H.y + 0.05;
         // Unité de mesure des jambes : largeur d'épaules (ramenée à l'échelle verticale), sinon le tronc.
-        const largeur = Math.abs(lm[11].x - lm[12].x) * R.aspect;
+        const largeur = Math.abs(lm[11].x - lm[12].x) * this.ratio;
         const unite = Math.max(largeur, tronc * 0.8);
         const A = milieuVu(lm[27], lm[28]);
         const chevilles = A ? (A.y - H.y) / unite : null; // > 0 : chevilles plus bas que les hanches

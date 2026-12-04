@@ -196,7 +196,7 @@ export interface Notification {
   at: number;
   chambre: string;
   couleur: CouleurAlerte | 'bleu' | 'vert';
-  raison: RaisonAlerte | 'jyvais' | 'message';
+  raison: RaisonAlerte | 'jyvais' | 'message' | 'visite';
   intention?: Intention;
   titre: string;
   detail?: string;
@@ -220,6 +220,8 @@ export interface Chambre {
   intentionTexte?: string;
   question: boolean;
   visite: boolean;
+  /** Visite déclenchée automatiquement (plusieurs personnes comptées) : le capteur continue de compter, sans rien transmettre. */
+  visiteAuto?: boolean;
   lumiere: boolean;
   boitier: boolean;
   parle: boolean;
@@ -255,7 +257,7 @@ export interface EtatGlobal {
  */
 export interface VueBoitier {
   serverNow: number;
-  chambre: Pick<Chambre, 'numero' | 'statut' | 'alerte' | 'lumiere' | 'visite' | 'soignantEnRoute' | 'arme'>;
+  chambre: Pick<Chambre, 'numero' | 'statut' | 'alerte' | 'lumiere' | 'visite' | 'visiteAuto' | 'soignantEnRoute' | 'arme'>;
   patient?: Pick<Patient, 'civilite' | 'nom'> & { sexe: Dossier['sexe'] };
   /** Numéros des chambres équipables, pour choisir la sienne (sans aucune donnée patient). */
   chambres: string[];

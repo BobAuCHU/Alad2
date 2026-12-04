@@ -172,8 +172,14 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .fiche-entete.a-jaune { border-left-color: #f2c400; }
 .fiche-entete.a-orange { border-left-color: var(--orange); }
 .fiche-entete.a-rouge { border-left-color: var(--rouge); }
-.fiche-ch { font-size: 2.6rem; font-weight: 800; color: var(--marine); line-height: 0.95; letter-spacing: -0.04em; }
-.fiche-ch small { display: block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; color: var(--encre-3); text-transform: uppercase; }
+.fiche-ch { font-size: 5.2rem; font-weight: 800; color: var(--marine); line-height: 0.85; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.fiche-ch small { display: block; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.06em; color: var(--encre-3); text-transform: uppercase; margin-bottom: 0.2rem; }
+.fiche-parler { display: flex; flex-wrap: wrap; gap: 0.5rem 0.6rem; align-items: stretch; }
+.fiche-parler .parler-en-cours { flex: 1; display: flex; gap: 0.6rem; min-width: 0; }
+.fiche-parler .btn-micro.gros { flex: 1; justify-content: center; font-size: 1.35rem; padding: 0.95rem 1.2rem; border-radius: 0.9rem; }
+.fiche-parler .parler-en-cours .btn-micro.gros { flex: 2; }
+.fiche-parler .btn-leger { font-size: 1rem; padding: 0 1rem; }
+.fiche-parler .parler-erreur { flex-basis: 100%; }
 .fiche-fermer { border: 0; background: var(--surface-2); border-radius: 0.6rem; padding: 0.4rem 0.55rem; font-size: 1.1rem; color: var(--encre-2); }
 .fiche-fermer:hover { background: var(--ligne); color: var(--encre); }
 .fiche-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -281,6 +287,7 @@ html.html-mx, html.html-mx body { overflow: hidden; }
   white-space: nowrap;
 }
 .btn-micro.enreg { background: var(--rouge); animation: respire 1s infinite; }
+.btn-micro:disabled { opacity: 0.45; cursor: not-allowed; }
 .parler-rapides { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .parler-rapides button {
   border: 1.5px solid var(--ligne);
@@ -390,7 +397,7 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .tuile.choisie.a-jaune, .tuile.choisie.a-orange, .tuile.choisie.a-rouge { outline: 3px solid var(--marine-2); outline-offset: 1px; }
 .tuile.visite { background: repeating-linear-gradient(135deg, #f4f7fa, #f4f7fa 10px, #ebf0f5 10px, #ebf0f5 20px); }
 .tuile header { display: flex; align-items: center; gap: 0.5rem; }
-.tuile-num { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.04em; color: var(--marine); line-height: 1; }
+.tuile-num { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.05em; color: var(--marine); line-height: 0.9; font-variant-numeric: tabular-nums; }
 .tuile-patient { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.15; }
 .tuile-patient strong { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tuile-patient small { color: var(--encre-3); font-size: 0.75rem; }

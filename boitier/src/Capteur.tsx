@@ -18,9 +18,17 @@ export const COULEUR_CAM: Record<PostureCam, string> = {
   au_sol: '#ff2e4a',
 };
 
-/** Vue du capteur : uniquement le squelette, jamais l'image de la caméra. */
-export default function Capteur({ mesureRef }: { mesureRef: React.MutableRefObject<Mesure | null> }) {
+/** Largeur de dessin : assez fine pour rester nette en plein écran, sans recalcul à chaque image. */
+const LARGEUR = 960;
+
+/**
+ * Vue du capteur : uniquement le squelette, jamais l'image de la caméra.
+ * Le canevas prend le ratio réel du flux (`ratio`) : sans cela, le squelette serait déformé dès qu'une caméra
+ * ne fournit pas le 4/3 demandé.
+ */
+export default function Capteur({ mesureRef, ratio }: { mesureRef: React.MutableRefObject<Mesure | null>; ratio: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const hauteur = Math.round(LARGEUR / ratio);
 
   useEffect(() => {
     let raf = 0;
@@ -32,7 +40,16 @@ export default function Capteur({ mesureRef }: { mesureRef: React.MutableRefObje
       const w = c.width;
       const h = c.height;
       ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(127, 209, 255, 0.08)';
+
+      // Fond : une lueur au centre plutôt qu'un noir plat.
+      const fond = ctx.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
+      fond.addColorStop(0, '#0e2437');
+      fond.addColorStop(1, '#03080f');
+      ctx.fillStyle = fond;
+      ctx.fillRect(0, 0, w, h);
+
+      // Repères discrets (sol, colonnes).
+      ctx.strokeStyle = 'rgba(127, 209, 255, 0.06)';
       ctx.lineWidth = 1;
       for (let x = 0; x <= w; x += w / 8) {
         ctx.beginPath();
@@ -46,17 +63,25 @@ export default function Capteur({ mesureRef }: { mesureRef: React.MutableRefObje
         ctx.lineTo(w, y);
         ctx.stroke();
       }
+
       const m = mesureRef.current;
       const pts = m?.points;
-      if (!m || !pts) return;
+      if (!m || !pts) {
+        ctx.fillStyle = 'rgba(181, 200, 216, 0.55)';
+        ctx.font = `${Math.round(h / 16)}px -apple-system, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('Aucune personne dans le champ', w / 2, h / 2);
+        return;
+      }
       const couleur = COULEUR_CAM[m.posture];
-      const X = (x: number) => (1 - x) * w; // miroir
+      const X = (x: number) => (1 - x) * w; // miroir, comme un miroir
       const Y = (y: number) => y * h;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.strokeStyle = couleur;
       ctx.shadowColor = couleur;
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = Math.max(4, w / 90);
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = Math.max(5, w / 110);
       for (const [a, b] of OS) {
         if (pts[a].v < 0.4 || pts[b].v < 0.4) continue;
         ctx.beginPath();
@@ -68,13 +93,13 @@ export default function Capteur({ mesureRef }: { mesureRef: React.MutableRefObje
       for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
         if (pts[i].v < 0.4) continue;
         ctx.beginPath();
-        ctx.arc(X(pts[i].x), Y(pts[i].y), Math.max(3, w / 160), 0, Math.PI * 2);
+        ctx.arc(X(pts[i].x), Y(pts[i].y), Math.max(4, w / 170), 0, Math.PI * 2);
         ctx.fill();
       }
       if (pts[0].v > 0.4) {
         const r = Math.hypot((pts[11].x - pts[12].x) * w, (pts[11].y - pts[12].y) * h) * 0.32;
         ctx.beginPath();
-        ctx.arc(X(pts[0].x), Y(pts[0].y), Math.max(10, r), 0, Math.PI * 2);
+        ctx.arc(X(pts[0].x), Y(pts[0].y), Math.max(12, r), 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.shadowBlur = 0;
@@ -83,5 +108,5 @@ export default function Capteur({ mesureRef }: { mesureRef: React.MutableRefObje
     return () => cancelAnimationFrame(raf);
   }, [mesureRef]);
 
-  return <canvas ref={canvas} width={640} height={480} />;
+  return <canvas ref={canvas} width={LARGEUR} height={hauteur} />;
 }

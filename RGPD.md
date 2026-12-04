@@ -52,7 +52,9 @@ La voix d’un patient (« j’ai mal », « je ne me sens pas bien ») est une 
 
 ### 4. Mode visite
 
-Pendant une visite, la caméra du boîtier est **réellement arrêtée** (le voyant s’éteint). Le serveur ignore toute mesure et toute parole, et le capteur redémarre à la fin de la visite. Les visiteurs ne sont donc ni analysés ni enregistrés.
+Pendant une visite lancée à la main, la caméra du boîtier est **réellement arrêtée** (le voyant s’éteint). Le serveur ignore toute mesure et toute parole, et le capteur redémarre à la fin de la visite. Les visiteurs ne sont donc ni analysés ni enregistrés.
+
+**Visite automatique** : quand la caméra compte plusieurs personnes dans la chambre, la visite démarre seule. Dans ce cas la caméra **reste allumée** pour savoir quand la chambre se vide. Seul le **nombre de personnes** est transmis : aucune posture, aucun squelette et aucune image ne sont envoyés pendant la visite, et le serveur ignore les mesures. La visite se termine seule quand il ne reste qu’une personne pendant 20 secondes, ou dès que l’infirmière la reprend à la main (la caméra est alors coupée). Le prototype utilise une webcam à la place du radar : le produit final ne prévoit pas de caméra.
 
 ### 5. Traçabilité des accès
 

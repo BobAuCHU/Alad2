@@ -115,6 +115,7 @@ export default function Multiplexe() {
   const [muet, setMuet] = useState(false);
   const plein = usePleinEcran();
   const maintenant = useTic(1000);
+  const vocal = useMessageVocal();
 
   useEffect(() => {
     document.documentElement.classList.add('html-mx');
@@ -332,7 +333,7 @@ export default function Multiplexe() {
 
         {ficheOuverte && (
           <aside className="mx-fiche">
-            <FicheEntete c={chambre} p={patient} maintenant={maintenant} onParler={() => setOnglet('direct')} onFermer={() => setFicheOuverte(false)} />
+            <FicheEntete c={chambre} p={patient} maintenant={maintenant} vocal={vocal} onFermer={() => setFicheOuverte(false)} />
             <nav className="mx-onglets">
               {(
                 [
@@ -491,7 +492,7 @@ const POSTURE_CAPTEUR: Record<Chambre['posture'], string> = { absent: 'personne'
 
 function Tuile({ c, p, choisie, maintenant, onChoisir }: { c: Chambre; p?: Patient; choisie: boolean; maintenant: number; onChoisir: () => void }) {
   const calme = c.visite
-    ? { label: 'Visite', icone: 'visite' }
+    ? { label: c.visiteAuto ? 'Visite auto · comptage' : 'Visite', icone: 'visite' }
     : !c.boitier
       ? { label: 'Calme', icone: 'lune' }
       : c.arme
@@ -566,7 +567,7 @@ function Notifications({ etat, maintenant, onVoir }: { etat: EtatGlobal; mainten
       {visibles.map((n) => {
         const p = etat.patients.find((x) => x.chambre === n.chambre);
         const icone =
-          n.raison === 'jyvais' ? 'pas' : n.raison === 'message' ? 'message' : n.raison === 'demande' && n.intention ? ICONE_INTENTION[n.intention] : RAISON[n.raison].icone;
+          n.raison === 'jyvais' ? 'pas' : n.raison === 'message' ? 'message' : n.raison === 'visite' ? 'visite' : n.raison === 'demande' && n.intention ? ICONE_INTENTION[n.intention] : RAISON[n.raison].icone;
         return (
           <div key={n.id} className={`notif n-${n.couleur}`} onClick={() => onVoir(n.chambre)}>
             <Pastille icone={icone} couleur={n.couleur} taille="m" />
@@ -598,7 +599,7 @@ function Notifications({ etat, maintenant, onVoir }: { etat: EtatGlobal; mainten
 
 // ───────────────────────── Fiche (tableau de bord d'une chambre) ─────────────────────────
 
-function FicheEntete({ c, p, maintenant, onParler, onFermer }: { c: Chambre; p?: Patient; maintenant: number; onParler: () => void; onFermer: () => void }) {
+function FicheEntete({ c, p, maintenant, vocal, onFermer }: { c: Chambre; p?: Patient; maintenant: number; vocal: Vocal; onFermer: () => void }) {
   return (
     <div className={`fiche-entete ${c.alerte ? `a-${c.alerte}` : ''}`}>
       <div className="fiche-haut">
@@ -617,6 +618,10 @@ function FicheEntete({ c, p, maintenant, onParler, onFermer }: { c: Chambre; p?:
           <Icone nom="fermer" />
         </button>
       </div>
+      <div className="fiche-parler">
+        <BoutonParler c={c} vocal={vocal} gros />
+        {vocal.erreur && <p className="parler-erreur">{vocal.erreur}</p>}
+      </div>
       <div className="fiche-actions">
         {c.alerte && <IconesAlerte c={c} taille="s" />}
         {c.alerte && <span className="fiche-alerte">{c.statut === 'chute' ? 'CHUTE' : c.alerteTitre}</span>}
@@ -627,9 +632,6 @@ function FicheEntete({ c, p, maintenant, onParler, onFermer }: { c: Chambre; p?:
             <Icone nom="pris" /> Pris en charge
           </button>
         )}
-        <button className="btn-leger" onClick={onParler} disabled={!c.boitier} title={c.boitier ? 'Parler au patient' : 'Aucun boîtier connecté'}>
-          <Icone nom="micro" /> Parler
-        </button>
         <button className={`btn-leger ${c.visite ? 'actif' : ''}`} onClick={() => infirmiere.visite(c.numero, !c.visite)} title="Mode visite : pas d’alerte">
           <Icone nom="visite" /> {c.visite ? 'Fin visite' : 'Visite'}
         </button>
@@ -649,7 +651,7 @@ function Direct({ c, p, maintenant }: { c: Chambre; p?: Patient; maintenant: num
       <div className={`direct-statut ${c.alerte ? `a-${c.alerte}` : ''}`}>
         <Icone nom={c.visite ? 'visite' : st.icone} taille="2rem" />
         <div>
-          <strong>{c.visite ? 'Visite en cours' : st.label}</strong>
+          <strong>{c.visite ? (c.visiteAuto ? 'Visite automatique' : 'Visite en cours') : st.label}</strong>
           <span>
             {c.intention ? `Motif : ${LIBELLE_INTENTION[c.intention]}` : c.boitier ? (c.arme ? 'Surveillance active' : 'Boîtier en attente du patient couché') : 'Pas de boîtier connecté'}
             {c.lumiere ? ' · lumière allumée' : ''}
@@ -710,15 +712,19 @@ function Direct({ c, p, maintenant }: { c: Chambre; p?: Patient; maintenant: num
 
 const MESSAGES_RAPIDES = ['J’arrive tout de suite.', 'Restez assis, j’arrive.', 'Ne bougez pas, je suis là dans un instant.', 'Je vous apporte à boire.'];
 
-function Parler({ c }: { c: Chambre }) {
-  const [texte, setTexte] = useState('');
-  const [enreg, setEnreg] = useState<{ debut: number } | null>(null);
+/**
+ * Message vocal vers le boîtier : un clic pour commencer à parler, un clic pour envoyer.
+ * L'enregistrement est partagé par le bouton de la fiche (toujours visible) et le panneau « En direct ».
+ */
+function useMessageVocal() {
+  const [enreg, setEnreg] = useState<{ debut: number; chambre: string } | null>(null);
   const [erreur, setErreur] = useState('');
   const mr = useRef<MediaRecorder | null>(null);
   const annule = useRef(false);
   useTic(enreg ? 250 : 60_000);
 
-  const demarrer = async () => {
+  const demarrer = async (numero: string) => {
+    if (mr.current) return;
     setErreur('');
     try {
       const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -732,11 +738,11 @@ function Parler({ c }: { c: Chambre }) {
         const d = (Date.now() - debut) / 1000;
         if (annule.current || d < 0.5) return;
         const blob = new Blob(morceaux, { type: m.mimeType || 'audio/webm' });
-        infirmiere.audio(c.numero, await blob.arrayBuffer(), blob.type, d);
+        infirmiere.audio(numero, await blob.arrayBuffer(), blob.type, d);
       };
       m.start();
       mr.current = m;
-      setEnreg({ debut });
+      setEnreg({ debut, chambre: numero });
     } catch {
       setErreur('Micro indisponible : autorisez-le dans Chrome, ou envoyez un message écrit.');
     }
@@ -748,6 +754,41 @@ function Parler({ c }: { c: Chambre }) {
     setEnreg(null);
   };
   useEffect(() => () => mr.current?.stop(), []);
+  return { enreg, erreur, demarrer, arreter };
+}
+type Vocal = ReturnType<typeof useMessageVocal>;
+
+function BoutonParler({ c, vocal, gros }: { c: Chambre; vocal: Vocal; gros?: boolean }) {
+  const { enreg } = vocal;
+  const ici = enreg?.chambre === c.numero;
+  const ailleurs = !!enreg && !ici;
+  const taille = gros ? 'gros' : '';
+  if (ici) {
+    return (
+      <span className="parler-en-cours">
+        <button className={`btn-micro enreg ${taille}`} onClick={() => vocal.arreter(true)} title="Envoyer le message au boîtier">
+          <Icone nom="envoyer" /> Envoyer · {duree((Date.now() - enreg.debut) / 1000)}
+        </button>
+        <button className="btn-leger" onClick={() => vocal.arreter(false)}>
+          Annuler
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      className={`btn-micro ${taille}`}
+      onClick={() => void vocal.demarrer(c.numero)}
+      disabled={!c.boitier || ailleurs}
+      title={!c.boitier ? 'Aucun boîtier connecté dans cette chambre' : ailleurs ? `Un message est déjà en cours pour la chambre ${enreg?.chambre}` : 'Parler au patient'}
+    >
+      <Icone nom="micro" /> {ailleurs ? `Message en cours · ch. ${enreg?.chambre}` : 'Parler au patient'}
+    </button>
+  );
+}
+
+function Parler({ c }: { c: Chambre }) {
+  const [texte, setTexte] = useState('');
 
   const envoyer = (t: string) => {
     if (!t.trim()) return;
@@ -758,20 +799,6 @@ function Parler({ c }: { c: Chambre }) {
   return (
     <div className="parler">
       <div className="parler-ligne">
-        {enreg ? (
-          <>
-            <button className="btn-micro enreg" onClick={() => arreter(true)}>
-              <Icone nom="envoyer" /> Envoyer · {duree((Date.now() - enreg.debut) / 1000)}
-            </button>
-            <button className="btn-leger" onClick={() => arreter(false)}>
-              Annuler
-            </button>
-          </>
-        ) : (
-          <button className="btn-micro" onClick={() => void demarrer()} disabled={!c.boitier} title={c.boitier ? '' : 'Aucun boîtier connecté dans cette chambre'}>
-            <Icone nom="micro" /> Parler au patient
-          </button>
-        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -791,7 +818,6 @@ function Parler({ c }: { c: Chambre }) {
           </button>
         ))}
       </div>
-      {erreur && <p className="parler-erreur">{erreur}</p>}
     </div>
   );
 }

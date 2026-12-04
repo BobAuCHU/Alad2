@@ -81,6 +81,8 @@ io.on('connection', (socket) => {
     'boitier:mesure',
     boitier((m: MesureBoitier, n) => m && POSTURES.includes(m.posture) && clinique.mesure({ chambre: n, posture: m.posture, agitation: !!m.agitation, position: m.position && texte(m.position, 80), brusque: !!m.brusque })),
   );
+  // Seul le nombre de personnes compte : le boîtier ne transmet ni image ni squelette pour cela.
+  socket.on('boitier:presence', boitier((d: { personnes: number }, n) => clinique.presence(n, Math.min(9, Math.max(0, Math.floor(Number(d?.personnes) || 0))))));
   socket.on('boitier:parole', boitier((d: { texte: string }, n) => clinique.parole(n, texte(d?.texte, 300))));
   socket.on('boitier:silence', boitier((d: { id: number }, n) => clinique.silence(n, Number(d?.id))));
   socket.on('boitier:etat', boitier((d: { parle: boolean; ecoute: boolean }, n) => clinique.boitierEtat(n, !!d?.parle, !!d?.ecoute)));

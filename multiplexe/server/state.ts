@@ -44,7 +44,14 @@ interface Interne {
   calme?: NodeJS.Timeout;
   /** Minuteurs de la situation du dataset en cours de lecture. */
   scenario: NodeJS.Timeout[];
+  /** Nombre de personnes dans la chambre, tel que compté par le boîtier. */
+  personnes?: number;
+  /** Fin de visite automatique prévue (une seule personne depuis un moment). */
+  presenceFin?: NodeJS.Timeout;
 }
+
+/** Délai avant de quitter la visite automatique quand il ne reste qu'une personne. */
+const DELAI_FIN_VISITE_AUTO_MS = 20_000;
 
 const LIBELLE_POSTURE: Record<PostureBoitier, string> = {
   absent: 'hors champ',
@@ -203,11 +210,11 @@ export class Clinique {
   vueBoitier(n: string): VueBoitier | null {
     const r = this.r(n);
     if (!r) return null;
-    const { numero, statut, alerte, lumiere, visite, soignantEnRoute, arme } = r.ch;
+    const { numero, statut, alerte, lumiere, visite, visiteAuto, soignantEnRoute, arme } = r.ch;
     const { civilite, nom, dossier } = r.patient;
     return {
       serverNow: Date.now(),
-      chambre: { numero, statut, alerte, lumiere, visite, soignantEnRoute, arme },
+      chambre: { numero, statut, alerte, lumiere, visite, visiteAuto, soignantEnRoute, arme },
       patient: { civilite, nom, sexe: dossier.sexe },
       chambres: [...this.chambres.keys()],
     };
@@ -275,6 +282,7 @@ export class Clinique {
           soignantEnRoute: false,
           question: false,
           visite: false,
+          visiteAuto: false,
           lumiere: false,
           boitier: connectes.get(n) ?? false,
           parle: false,
@@ -634,11 +642,58 @@ export class Clinique {
     this.diffuser();
   }
 
+  /**
+   * Plusieurs personnes dans la chambre (comptées par le boîtier) : visite automatique.
+   * La caméra reste allumée pour savoir quand la chambre se vide ; seul le nombre de personnes est transmis.
+   * La visite se termine seule quand il ne reste qu'une personne pendant {@link DELAI_FIN_VISITE_AUTO_MS}.
+   */
+  presence(n: string, personnes: number) {
+    const r = this.r(n);
+    if (!r || r.personnes === personnes) return;
+    r.personnes = personnes;
+    if (personnes >= 2) {
+      this.annulerFinVisiteAuto(r);
+      if (!r.ch.visite) this.entrerVisiteAuto(r, personnes);
+    } else if (r.ch.visite && r.ch.visiteAuto && !r.presenceFin) {
+      r.presenceFin = setTimeout(() => {
+        r.presenceFin = undefined;
+        if (this.r(n) === r && r.ch.visiteAuto && (r.personnes ?? 0) < 2) this.sortirVisiteAuto(r);
+      }, DELAI_FIN_VISITE_AUTO_MS);
+    }
+  }
+
+  private entrerVisiteAuto(r: Interne, personnes: number) {
+    r.ch.visite = true;
+    r.ch.visiteAuto = true;
+    r.ch.arme = false;
+    r.ch.agitation = false;
+    r.scenario.forEach(clearTimeout);
+    r.scenario = [];
+    this.journal(r, 'visite', `Visite automatique : ${personnes} personnes dans la chambre · capteur en comptage seul`, 'bleu');
+    this.notifier(r, { couleur: 'bleu', raison: 'visite', titre: 'Visite automatique', detail: `${personnes} personnes dans la chambre` });
+    this.diffuser();
+  }
+
+  private sortirVisiteAuto(r: Interne) {
+    r.ch.visite = false;
+    r.ch.visiteAuto = false;
+    this.journal(r, 'visite', 'Fin de la visite automatique : une seule personne', 'vert');
+    this.diffuser();
+  }
+
+  private annulerFinVisiteAuto(r: Interne) {
+    if (r.presenceFin) clearTimeout(r.presenceFin);
+    r.presenceFin = undefined;
+  }
+
   visite(n: string, active: boolean, poste: string) {
     const r = this.r(n);
-    if (!r || r.ch.visite === active) return;
+    // Une visite automatique peut être reprise à la main : la caméra est alors coupée.
+    if (!r || (r.ch.visite === active && !(active && r.ch.visiteAuto))) return;
+    this.annulerFinVisiteAuto(r);
     if (active && r.ch.alerte) this.priseEnCharge(n, poste);
     r.ch.visite = active;
+    r.ch.visiteAuto = false;
     r.ch.arme = false;
     if (active) {
       r.ch.agitation = false;

@@ -100,7 +100,8 @@ export default function Boitier() {
    */
   const transmettre = useCallback(
     (m: Mesure, force: boolean) => {
-      if (pauseRef.current || m.posture === 'absent') return;
+      // Pendant une visite, rien de ce que voit la caméra (posture, agitation) ne part : seul le nombre compte.
+      if (pauseRef.current || visiteRef.current || m.posture === 'absent') return;
       const e = envoye.current;
       if (!force && e && e.posture === m.posture && e.agitation === m.agitation) return;
       const f = sexeRef.current === 'F';
@@ -131,10 +132,11 @@ export default function Boitier() {
         },
         setCamEtat,
         (type, detail) => {
-          if (pauseRef.current) return;
+          if (pauseRef.current || visiteRef.current) return;
           setDernierMvt(`${MOUVEMENT[type].label} · ${detail}`);
           boitier.mouvement({ chambre, type, detail });
         },
+        (personnes) => boitier.presence(chambre, personnes),
       ),
     [chambre, transmettre],
   );
@@ -372,18 +374,24 @@ export default function Boitier() {
   };
 
   // ───────── Mode visite : le capteur est coupé (vie privée du patient et de ses proches) ─────────
+  // Visite automatique (plusieurs personnes) : la caméra reste allumée pour compter, sans rien transmettre.
   const visite = !!ch?.visite;
+  const visiteAuto = !!ch?.visiteAuto;
   useEffect(() => {
     if (!actif) return;
-    if (visite) {
+    if (visite && !visiteAuto) {
       detecteur.arreter();
       arretEcoute.current?.();
       envoye.current = null;
+    } else if (visite) {
+      arretEcoute.current?.();
+      envoye.current = null;
+      if (detecteur.etat !== 'active' && detecteur.etat !== 'chargement') void detecteur.demarrer();
     } else {
       detecteur.reinitialiser();
       void detecteur.demarrer();
     }
-  }, [visite, actif, detecteur]);
+  }, [visite, visiteAuto, actif, detecteur]);
 
   // ───────── Clavier ─────────
   useEffect(() => {
@@ -423,7 +431,9 @@ export default function Boitier() {
     if (actif) void preparer(n);
   };
   const etatTexte = ch?.visite
-    ? 'Mode visite · capteur coupé, alertes suspendues'
+    ? visiteAuto
+      ? 'Visite · plusieurs personnes, alertes suspendues'
+      : 'Mode visite · capteur coupé, alertes suspendues'
     : parle
       ? parle.soignant
         ? 'L’infirmière vous parle'
@@ -458,7 +468,9 @@ export default function Boitier() {
           <span className={`bx-pastille ${visite ? 'pause' : camEtat === 'active' ? (pause ? 'pause' : 'ok') : camEtat === 'erreur' ? 'ko' : ''}`}>
             <Icone nom="radar" />{' '}
             {visite
-              ? 'Capteur coupé · visite'
+              ? visiteAuto
+                ? 'Visite · comptage seul'
+                : 'Capteur coupé · visite'
               : camEtat === 'active'
                 ? pause
                   ? 'Capteur en pause'
@@ -522,12 +534,20 @@ export default function Boitier() {
       </main>
 
       <aside className="bx-capteur">
+        <div className="bx-capteur-titre">
+          <span>Capteur de posture</span>
+          <span className={camEtat === 'active' && !visite ? '' : 'off'}>{visite ? 'Visite' : camEtat === 'active' ? 'En direct' : 'Éteint'}</span>
+        </div>
         <div className="bx-capteur-vue">
-          <Capteur mesureRef={mesureRef} />
+          <Capteur mesureRef={mesureRef} ratio={detecteur.ratio} />
           {(camEtat !== 'active' || visite) && (
-            <div className="bx-capteur-voile">
+            <div className={`bx-capteur-voile ${visite ? 'opaque' : ''}`}>
               {visite ? (
-                <span>Mode visite : capteur coupé</span>
+                visiteAuto ? (
+                  <span>Visite · seul le nombre de personnes est compté</span>
+                ) : (
+                  <span>Mode visite : capteur coupé</span>
+                )
               ) : camEtat === 'erreur' ? (
                 <>
                   <span>{detecteur.erreur}</span>
