@@ -527,7 +527,7 @@ export class Clinique {
       const q = A.QUESTIONS_CHUTE[r.etapeChute];
       c.chuteEnCours.reponses.push(q ? `${q} → « ${texte} »` : `« ${texte} »`);
       this.journal(r, 'reponse', `Au sol : « ${texte} »`, 'rouge');
-      this.dire(r, A.accuseReception(texte));
+      this.dire(r, A.reponseChute(r.patient, texte, r.etapeChute));
       this.suiteChute(r, q ? 1500 : 14_000);
       return this.diffuser();
     }
@@ -610,27 +610,39 @@ export class Clinique {
     this.diffuser();
   }
 
-  priseEnCharge(n: string, poste: string) {
-    const r = this.r(n);
-    if (!r) return;
+  /**
+   * Clôt l'alerte en cours : la chambre revient au calme et une chute en cours rejoint le dossier.
+   * `parSoignant` : l'infirmière est arrivée (le délai d'arrivée est noté). Sinon, c'est une deuxième personne
+   * entrée dans la chambre : rien n'est dit au patient et aucun délai d'appel n'est inventé.
+   * Renvoie vrai s'il y avait une alerte.
+   */
+  private clore(r: Interne, parSoignant: boolean): boolean {
     const c = r.ch;
-    if (c.alerte) this.tracer(r, poste, 'Prise en charge');
+    const avait = !!c.alerte;
     const t = Date.now();
     if (c.chuteEnCours) {
       const rapport: RapportChute = {
         ...c.chuteEnCours,
         finAt: t,
         dureeAuSolS: Math.round((t - c.chuteEnCours.at) / 1000),
-        soignantPrevenuS: c.chuteEnCours.soignantPrevenuS ?? Math.round((t - c.chuteEnCours.at) / 1000),
+        soignantPrevenuS: parSoignant ? (c.chuteEnCours.soignantPrevenuS ?? Math.round((t - c.chuteEnCours.at) / 1000)) : c.chuteEnCours.soignantPrevenuS,
+        cloture: parSoignant ? 'soignant' : 'presence',
       };
       c.chutes.push(rapport);
       this.journal(r, 'rapport', `Chute ajoutée au dossier : au sol ${duree(rapport.dureeAuSolS!)}, ${rapport.position.toLowerCase()}`, 'rouge');
     }
-    const avait = !!c.alerte;
     this.remettreAuCalme(r);
-    // Le patient doit être revu couché pour réarmer : l'infirmière peut s'occuper de lui sans déclencher d'alerte.
+    // Le patient doit être revu couché pour réarmer : pas de nouvelle alerte tant qu'il ne s'est pas recouché.
     c.arme = false;
-    if (avait) {
+    return avait;
+  }
+
+  /** L'infirmière a pris en charge la chambre (appelé à la fin d'une visite manuelle, qui vaut prise en charge). */
+  priseEnCharge(n: string, poste: string) {
+    const r = this.r(n);
+    if (!r) return;
+    if (r.ch.alerte) this.tracer(r, poste, 'Prise en charge');
+    if (this.clore(r, true)) {
       this.journal(r, 'pris', 'Patient pris en charge par l’infirmière', 'vert');
       this.dire(r, A.priseEnCharge(), { interrompre: true });
     }
@@ -638,9 +650,9 @@ export class Clinique {
   }
 
   /**
-   * Plusieurs personnes dans la chambre (comptées par la caméra) : l'image est masquée sur le boîtier.
-   * La caméra reste allumée et les alertes de chute restent actives : seule l'image est masquée.
-   * Le masque se lève dès qu'il ne reste plus qu'une personne. Une visite manuelle prime sur ce masque.
+   * Plusieurs personnes dans la chambre (comptées par la caméra) : l'image est masquée sur le boîtier, et si une
+   * alerte est en cours elle est levée (la personne qui entre est là). Le masque se lève dès qu'il ne reste plus
+   * qu'une personne. Une visite manuelle prime sur ce masque.
    */
   presence(n: string, personnes: number) {
     const r = this.r(n);
@@ -651,8 +663,19 @@ export class Clinique {
     if (masquer === !!r.ch.visiteAuto) return;
     r.ch.visiteAuto = masquer;
     if (masquer) {
-      this.journal(r, 'visite', `Plusieurs personnes (${personnes}) : image masquée sur le boîtier · alertes actives`, 'bleu');
-      this.notifier(r, { couleur: 'bleu', raison: 'visite', titre: 'Plusieurs personnes', detail: `${personnes} personnes dans la chambre · alertes actives` });
+      const levee = this.clore(r, false);
+      this.journal(
+        r,
+        'visite',
+        levee ? `Plusieurs personnes (${personnes}) : alerte levée · image masquée sur le boîtier` : `Plusieurs personnes (${personnes}) : image masquée sur le boîtier`,
+        'bleu',
+      );
+      this.notifier(r, {
+        couleur: 'bleu',
+        raison: 'visite',
+        titre: 'Plusieurs personnes',
+        detail: levee ? `${personnes} personnes · alerte levée` : `${personnes} personnes dans la chambre`,
+      });
     } else {
       this.journal(r, 'visite', 'Une seule personne : image de nouveau visible', 'vert');
     }

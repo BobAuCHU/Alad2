@@ -94,10 +94,54 @@ export const rassurer = (p: Patient, i: number) =>
     `Vous avez bien fait de ne pas bouger, ${appel(p)}. L’infirmière est en route.`,
   ][i % 3];
 
-export const accuseReception = (texte: string) =>
-  /mal|douleur|cogn|saign|tête|tete/i.test(texte) && !/pas mal|non/i.test(texte)
-    ? 'D’accord, je le dis à l’infirmière.'
-    : 'Merci.';
+/** Zones du corps reconnues dans une réponse au sol (pour dire où le patient a mal). */
+const ZONES: [RegExp, string][] = [
+  [/hanche/, 'à la hanche'],
+  [/genou/, 'au genou'],
+  [/poignet/, 'au poignet'],
+  [/épaule|epaule/, 'à l’épaule'],
+  [/cheville|pied/, 'à la cheville'],
+  [/jambe|cuisse/, 'à la jambe'],
+  [/bras|coude/, 'au bras'],
+  [/dos|lombaire|reins/, 'au dos'],
+  [/ventre|abdomen/, 'au ventre'],
+  [/côte|cote|thorax/, 'au côté'],
+  [/tête|tete|crâne|crane/, 'à la tête'],
+];
+/** Mots qui disent que la réponse est négative (« non », « pas mal », « rien »…). */
+const NIE = /\b(non|pas|rien|aucun|aucune|jamais)\b/;
+/** Mots qui annoncent une urgence : on le dit tout de suite à l'infirmière. */
+const URGENCE = /saign|respir|étouff|etouff|poitrine|cœur|coeur|vomi/;
+
+/**
+ * Réponse d'Alad'2 quand le patient parle au sol. Elle dépend de la question que l'on vient de lui poser
+ * (étape 0 : douleur, 1 : coup à la tête, 2 : mobilité) et de ce qu'il a répondu. Règles locales, sans service en ligne.
+ */
+export function reponseChute(p: Patient, texte: string, etape: number): string {
+  const t = texte.toLowerCase();
+  const allonge = accord(p, 'allongé', 'allongée');
+  const seul = accord(p, 'seul', 'seule');
+  if (URGENCE.test(t)) return `Je préviens l’infirmière tout de suite. Restez ${allonge}, ne bougez pas.`;
+  if (etape === 0) {
+    const zone = ZONES.find(([re]) => re.test(t));
+    if (zone && !/^\s*(non|pas)\b/.test(t)) return `Vous avez mal ${zone[1]}. Ne bougez surtout pas, l’infirmière arrive.`;
+    if (NIE.test(t) || /n ai pas mal|n’ai pas mal|ça va|ca va/.test(t)) return 'Très bien, pas de douleur signalée. Ne bougez pas, l’infirmière arrive.';
+    if (/mal|douleur|fait mal|oui/.test(t)) return 'Je note la douleur. Ne bougez surtout pas, l’infirmière arrive.';
+    return 'Je vous ai bien entendu. Ne bougez pas, l’infirmière arrive.';
+  }
+  if (etape === 1) {
+    if (/\b(oui|ouais|cogn|choc|frapp|tomb)\b|tête|tete/.test(t) && !NIE.test(t))
+      return `Je note le coup à la tête. Restez immobile et ne bougez pas la tête. Dites-moi si vous avez des nausées ou une vue trouble. L’infirmière arrive.`;
+    if (NIE.test(t)) return 'Bien, pas de choc à la tête. Restez calme, l’infirmière arrive.';
+    return 'D’accord. Restez immobile, l’infirmière arrive.';
+  }
+  if (etape === 2) {
+    if (/ne peux pas|peux pas|impossible|pas bouger|\bnon\b/.test(t)) return `D’accord, ne forcez pas. Restez ${allonge}, je préviens l’infirmière, elle arrive tout de suite.`;
+    if (/\b(oui|peux|bouge|bien|ça va|ca va)\b/.test(t)) return `Très bien. Ne vous relevez pas ${seul}, attendez l’infirmière.`;
+    return 'Je note. Ne bougez pas, l’infirmière arrive.';
+  }
+  return 'Je vous entends, je reste avec vous. L’infirmière arrive.';
+}
 
 export const jyvais = () => 'L’infirmière a bien reçu votre appel, elle arrive.';
 export const priseEnCharge = () => 'L’infirmière est avec vous. Je reste en veille.';
