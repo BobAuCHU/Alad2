@@ -1,6 +1,6 @@
 // Multiplexe : l'écran du poste des infirmières. Toutes les chambres, leurs alertes, et le tableau de bord de chacune.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Chambre, CouleurAlerte, Critere, EtatGlobal, NiveauRisque, Patient, Statut } from '../../../shared/types';
+import { ONGLETS_TRACES, type Chambre, type CouleurAlerte, type Critere, type EtatGlobal, type NiveauRisque, type OngletTrace, type Patient, type Statut } from '../../../shared/types';
 import { LIBELLE_INTENTION } from '../../../shared/intentions';
 import { REPETITION, debloquerSons, jouerSon, volume, type Son } from '../audio/sons';
 import { duree, infirmiere, useEtat, useTic } from '../socket';
@@ -21,7 +21,7 @@ const STATUT: Record<Statut, { label: string; icone: string }> = {
 const RANG: Record<CouleurAlerte, number> = { jaune: 1, orange: 2, rouge: 3 };
 const nomPatient = (p?: Patient) => (p ? `${p.civilite} ${p.prenom} ${p.nom}` : '');
 
-type Onglet = 'direct' | 'ia' | 'dossier' | 'soignants' | 'nuit';
+type Onglet = 'direct' | 'ia' | 'dossier' | 'soignants' | 'nuit' | 'acces';
 
 /** Chambre en alerte la plus urgente (rouge non prise en charge d'abord). */
 function plusUrgente(chambres: Chambre[]): Chambre | undefined {
@@ -100,6 +100,12 @@ export default function Multiplexe() {
   }, [muet]);
 
   useEffect(() => volume(muet ? 0 : 0.9), [muet]);
+
+  // Traçabilité : chaque ouverture d'un onglet du dossier est inscrite au registre des accès de la chambre.
+  const charge = !!etat;
+  useEffect(() => {
+    if (charge && onglet in ONGLETS_TRACES) infirmiere.consultation(sel, onglet as OngletTrace);
+  }, [charge, sel, onglet]);
 
   // ───────── Clavier ─────────
   const dernierR = useRef(0);
@@ -201,6 +207,7 @@ export default function Multiplexe() {
                 ['dossier', 'dossier', 'Dossier'],
                 ['soignants', 'note', 'Soignants'],
                 ['nuit', 'historique', 'Nuit'],
+                ['acces', 'bouclier', 'Accès'],
               ] as [Onglet, string, string][]
             ).map(([id, ic, label]) => (
               <button key={id} className={onglet === id ? 'actif' : ''} onClick={() => setOnglet(id)}>
@@ -216,6 +223,7 @@ export default function Multiplexe() {
             {onglet === 'dossier' && patient && <DossierVue c={chambre} p={patient} />}
             {onglet === 'soignants' && <Soignants c={chambre} />}
             {onglet === 'nuit' && <Nuit c={chambre} />}
+            {onglet === 'acces' && <Acces c={chambre} />}
           </div>
         </aside>
       </main>
@@ -835,3 +843,25 @@ function Nuit({ c }: { c: Chambre }) {
   );
 }
 
+/** Registre des accès (RGPD) : qui a consulté ou agi sur ce dossier, sans le contenu. */
+function Acces({ c }: { c: Chambre }) {
+  const a = useMemo(() => [...c.acces].reverse(), [c.acces]);
+  return (
+    <div className="acces">
+      <p className="acces-intro">
+        Qui a consulté ou modifié ce dossier cette nuit. Seuls l’heure, le poste et l’action sont enregistrés, jamais le contenu.
+      </p>
+      {a.length === 0 && <p className="vide">Aucun accès enregistré.</p>}
+      <ol className="journal">
+        {a.map((e) => (
+          <li key={e.id}>
+            <time>{e.heure}</time>
+            <span>
+              <strong>{e.poste}</strong> · {e.action}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

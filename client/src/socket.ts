@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { EtatGlobal, MesureBoitier } from '../../shared/types';
+import type { EtatGlobal, MesureBoitier, OngletTrace, VueBoitier } from '../../shared/types';
 
 // Une seule connexion par onglet, même origine (proxy Vite en dev, Fastify en prod).
 export const socket = io({ transports: ['websocket', 'polling'] });
@@ -14,27 +14,70 @@ socket.on('state', (e: EtatGlobal) => {
   decalage = e.serverNow - Date.now();
 });
 
+socket.on('boitier:vue', (v: VueBoitier | null) => {
+  if (v) decalage = v.serverNow - Date.now();
+});
+
 export const maintenantServeur = () => Date.now() + decalage;
 
-export function useEtat() {
-  const [etat, setEtat] = useState<EtatGlobal | null>(dernierEtat);
+/** Identifiant stable de ce poste infirmier (registre des accès), gardé dans ce navigateur. */
+function idPoste() {
+  const CLE = 'alad2:poste';
+  let id = localStorage.getItem(CLE);
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(CLE, id);
+  }
+  return id;
+}
+
+function useConnecte() {
   const [connecte, setConnecte] = useState(socket.connected);
   useEffect(() => {
-    const surEtat = (e: EtatGlobal) => setEtat(e);
     const surCo = () => setConnecte(true);
     const surDeco = () => setConnecte(false);
-    socket.on('state', surEtat);
     socket.on('connect', surCo);
     socket.on('disconnect', surDeco);
-    if (dernierEtat) setEtat(dernierEtat);
     setConnecte(socket.connected);
     return () => {
-      socket.off('state', surEtat);
       socket.off('connect', surCo);
       socket.off('disconnect', surDeco);
     };
   }, []);
+  return connecte;
+}
+
+/** Multiplexe : se présente comme poste infirmier, puis reçoit l'état de toutes les chambres. */
+export function useEtat() {
+  const [etat, setEtat] = useState<EtatGlobal | null>(dernierEtat);
+  const connecte = useConnecte();
+  useEffect(() => {
+    const surEtat = (e: EtatGlobal) => setEtat(e);
+    const hello = () => socket.emit('multiplexe:hello', { poste: idPoste() });
+    socket.on('state', surEtat);
+    socket.on('connect', hello);
+    if (socket.connected) hello();
+    if (dernierEtat) setEtat(dernierEtat);
+    return () => {
+      socket.off('state', surEtat);
+      socket.off('connect', hello);
+    };
+  }, []);
   return { etat, connecte };
+}
+
+/** Boîtier : ne reçoit que sa chambre (la présentation se fait par boitier.hello). */
+export function useVueBoitier() {
+  const [vue, setVue] = useState<VueBoitier | null>(null);
+  const connecte = useConnecte();
+  useEffect(() => {
+    const surVue = (v: VueBoitier | null) => setVue(v);
+    socket.on('boitier:vue', surVue);
+    return () => {
+      socket.off('boitier:vue', surVue);
+    };
+  }, []);
+  return { vue, connecte };
 }
 
 /** Rafraîchit l'affichage chaque seconde (durées « depuis »). */
@@ -52,6 +95,7 @@ export type Simulation = 'agite' | 'assis' | 'debout' | 'chute' | 'couche';
 export const boitier = {
   hello: (chambre: string) => socket.emit('boitier:hello', { chambre }),
   mesure: (m: MesureBoitier) => socket.emit('boitier:mesure', m),
+  // Le serveur utilise la chambre annoncée par hello ; la chambre envoyée ici n'est qu'indicative.
   parole: (chambre: string, texte: string) => socket.emit('boitier:parole', { chambre, texte }),
   silence: (chambre: string, id: number) => socket.emit('boitier:silence', { chambre, id }),
   etat: (chambre: string, parle: boolean, ecoute: boolean) => socket.emit('boitier:etat', { chambre, parle, ecoute }),
@@ -66,6 +110,7 @@ export const infirmiere = {
     socket.emit('soignant:audio', { chambre, audio, mime, duree }),
   visite: (chambre: string, active: boolean) => socket.emit('chambre:visite', { chambre, active }),
   note: (chambre: string, auteur: string, texte: string) => socket.emit('note:ajouter', { chambre, auteur, texte }),
+  consultation: (chambre: string, onglet: OngletTrace) => socket.emit('acces:consultation', { chambre, onglet }),
   reset: () => socket.emit('demo:reset'),
 };
 

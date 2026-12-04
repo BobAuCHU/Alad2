@@ -126,6 +126,15 @@ export interface EvtJournal {
   couleur?: CouleurAlerte | 'vert' | 'bleu';
 }
 
+/** Registre des accès (traçabilité) : qui a consulté ou agi sur le dossier. Jamais le contenu. */
+export interface EvtAcces {
+  id: number;
+  at: number;
+  heure: string;
+  poste: string;
+  action: string;
+}
+
 export interface Chambre {
   numero: string;
   patientId: string;
@@ -157,6 +166,8 @@ export interface Chambre {
   agitation: boolean;
   /** Ce que le patient a demandé cette nuit. */
   intentionsNuit: { heure: string; intention: Intention }[];
+  /** Traçabilité des accès au dossier de cette chambre. */
+  acces: EvtAcces[];
   risque: EvaluationRisque;
   /** Synthèse de la nuit par l'IA du boîtier. */
   analyseBoitier: string[];
@@ -169,6 +180,20 @@ export interface EtatGlobal {
   patients: Patient[];
   chambres: Chambre[];
 }
+
+/**
+ * Ce que reçoit un boîtier : sa chambre uniquement, et du patient seulement ce qu'il faut pour lui parler
+ * (minimisation : ni dossier médical, ni notes, ni autres chambres).
+ */
+export interface VueBoitier {
+  serverNow: number;
+  chambre: Pick<Chambre, 'numero' | 'statut' | 'alerte' | 'lumiere' | 'visite' | 'soignantEnRoute' | 'arme'>;
+  patient?: Pick<Patient, 'civilite' | 'nom'> & { sexe: Dossier['sexe'] };
+}
+
+/** Onglets du multiplexe dont la consultation est tracée. */
+export const ONGLETS_TRACES = { ia: 'Analyse IA', dossier: 'Dossier médical', soignants: 'Retours soignants', nuit: 'Journal de la nuit' } as const;
+export type OngletTrace = keyof typeof ONGLETS_TRACES;
 
 /** Ce que le multiplexe demande au boîtier de dire. */
 export interface Parole {

@@ -1,6 +1,7 @@
 # Dépendances et build
 node_modules/
 dist/
+package-lock.json
 
 # Fichiers wasm MediaPipe : recopiés depuis node_modules à chaque `npm install`
 # (le modèle pose_landmarker_lite.task, lui, reste versionné : il n'est pas téléchargeable hors ligne)

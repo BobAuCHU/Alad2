@@ -553,6 +553,7 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .journal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .journal li { display: grid; grid-template-columns: 4rem 1fr; gap: 0.8rem; padding: 0.5rem 0 0.5rem 0.8rem; border-left: 3px solid var(--ligne); font-size: 0.98rem; }
 .journal time { color: var(--encre-3); font-variant-numeric: tabular-nums; font-weight: 600; }
+.acces-intro { margin: 0 0 0.9rem; color: var(--encre-3); font-size: 0.9rem; }
 .j-vert { border-left-color: var(--vert) !important; }
 .j-bleu { border-left-color: var(--bleu) !important; }
 .j-jaune { border-left-color: #f2c400 !important; }

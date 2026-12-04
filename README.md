@@ -3,9 +3,9 @@
 Démo hackathon IA en santé. Deux systèmes qui se parlent :
 
 - **Le boîtier Alad’2** (simulé sur un PC) : lumière douce, haut-parleur, micro, caméra. Il voit le patient se réveiller, **lui demande ses intentions**, l’écoute, le conseille, allume la lumière, détecte la **chute** et lui parle en attendant l’infirmière.
-- **Le multiplexe** (écran du poste des infirmières) : toutes les chambres, leur statut et leurs alertes, un bouton pour **parler au patient**, et pour chaque chambre un tableau de bord : **analyse IA du risque de chute**, dossier médical, retours des soignants, journal de la nuit.
+- **Le multiplexe** (écran du poste des infirmières) : toutes les chambres, leur statut et leurs alertes, un bouton pour **parler au patient**, et pour chaque chambre un tableau de bord : **analyse IA du risque de chute**, dossier médical, retours des soignants, journal de la nuit, registre des accès.
 
-La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. Tout tourne en local.
+La caméra ne sert qu’à extraire le **squelette** (MediaPipe Pose, dans le navigateur) : aucune image n’est affichée, enregistrée ni envoyée. La voix est reconnue et synthétisée **sur l’appareil uniquement** : rien ne part vers un service en ligne. Détails : [RGPD.md](RGPD.md).
 
 ## Lancer
 
@@ -27,6 +27,7 @@ Sur le boîtier, cliquer **« Activer le boîtier »** et **autoriser la caméra
 
 1. Le « patient » (un coéquipier) est **allongé sur deux chaises** ou un lit, la caméra du PC boîtier le voit **en entier** (2–3 m).
 2. Vérifier la vignette du capteur (en haut à droite du boîtier) : *Allongé* → *Assis* → *Debout* → *Au sol*.
+   Vérifier aussi les pastilles du haut : **« Micro · sur l’appareil »** (Chrome récent, pack de langue français). Si elle affiche « Micro coupé · boutons », la reconnaissance locale n’est pas disponible : on répond avec les boutons `1`–`5`, `O`, `N`. Le boîtier ne parle qu’avec une voix **installée sur l’appareil** (macOS : Thomas, Amélie…) ; sans voix française locale, il n’affiche que des sous-titres.
 3. `R` `R` sur le multiplexe pour remettre à zéro. Le boîtier se met en surveillance dès qu’il voit le patient **couché**.
 
 ## Scénario (patient M. Henri Morel, 84 ans, Parkinson, chambre 01)
@@ -48,7 +49,8 @@ Sur le boîtier, cliquer **« Activer le boîtier »** et **autoriser la caméra
 **Bonus pour le jury**
 - Onglet **Analyse IA** : l’algorithme de la fiche (haut / intermédiaire / faible) case par case, avec la source de chaque critère (dossier, soignants, boîtier), l’analyse de la nuit et les recommandations.
 - Onglet **Soignants** : ajouter un retour d’aide-soignant (ex. chambre 03 : *« Malaise en se levant ce matin »*) → le risque passe de **faible à haut** en direct.
-- Bouton **Visite** sur une chambre : plus aucune alerte pendant la visite.
+- Bouton **Visite** sur une chambre : plus aucune alerte, et la caméra du boîtier est **coupée** pendant la visite.
+- Onglet **Accès** : registre de qui a consulté ou modifié le dossier (heure, poste, action ; jamais le contenu).
 
 ## Commandes de secours (si la caméra ou le micro se trompent)
 
@@ -63,7 +65,7 @@ Multiplexe : `Espace` J’y vais · `P` pris en charge · `1`–`8` choisir une 
 ## Ce qui est « IA » ici
 
 - **Vision** : MediaPipe Pose (modèle local) → posture allongé / assis / debout / au sol + agitation (`client/src/camera/detecteur.ts`, constante `REGLAGES`).
-- **Parole** : synthèse vocale du système (voix sur l’appareil sur macOS) et reconnaissance vocale de Chrome, **sur l’appareil** quand Chrome le propose, sinon en ligne → boutons de secours.
+- **Parole** : synthèse vocale avec les voix installées sur l’appareil uniquement, et reconnaissance vocale de Chrome **sur l’appareil uniquement** (`processLocally`) ; jamais en ligne → sinon boutons de secours.
 - **Compréhension** : détection de l’intention (toilettes, boire, manger, douleur, pas bien, angoisse, marcher) dans `shared/intentions.ts`.
 - **Risque de chute** : algorithme clinique de la fiche + analyse des retours soignants et des événements du boîtier (`server/risque.ts`), explicable critère par critère.
 - **Dialogue** : phrases construites depuis le dossier et l’aménagement de la chambre (`server/assistant.ts`).

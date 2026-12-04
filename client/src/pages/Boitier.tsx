@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Parole } from '../../../shared/types';
 import { Detecteur, type EtatCamera, type Mesure, type PostureCam } from '../camera/detecteur';
-import { ecouter, messageErreur, reconnaissanceDispo, verifierSurAppareil } from '../audio/ecoute';
-import { dire, ecrireReglages, lireReglages, taire, voixFrancaises, voixSoignant, type ReglagesVoix } from '../audio/voix';
-import { boitier, socket, useEtat, type Simulation } from '../socket';
+import { ecouter, ecouteSurAppareil, messageErreur, verifierSurAppareil } from '../audio/ecoute';
+import { debloquerVoix, dire, ecrireReglages, lireReglages, taire, voixFrancaises, voixSoignant, type ReglagesVoix } from '../audio/voix';
+import { boitier, socket, useVueBoitier, type Simulation } from '../socket';
 import { dansUnChamp } from '../hooks';
 import Capteur, { COULEUR_CAM, LIBELLE_CAM } from '../components/Capteur';
 import Icone from '../components/Icone';
@@ -32,9 +32,12 @@ const SIMULATIONS: { cle: string; label: string; quoi: Simulation }[] = [
 
 export default function Boitier() {
   const chambre = (new URLSearchParams(location.search).get('chambre') ?? '01').padStart(2, '0').slice(-2);
-  const { etat, connecte } = useEtat();
-  const ch = etat?.chambres.find((c) => c.numero === chambre);
-  const patient = etat?.patients.find((p) => p.id === ch?.patientId);
+  // Le boîtier ne reçoit que sa chambre et l'appel du patient (pas de dossier médical).
+  const { vue, connecte } = useVueBoitier();
+  const ch = vue?.chambre.numero === chambre ? vue.chambre : undefined;
+  const patient = ch ? vue?.patient : undefined;
+  const visiteRef = useRef(false);
+  visiteRef.current = !!ch?.visite;
 
   const [actif, setActif] = useState(false);
   const [reglages, setReglages] = useState<ReglagesVoix>(lireReglages);
@@ -46,7 +49,7 @@ export default function Boitier() {
   const [ecoute, setEcoute] = useState(false);
   const [entendu, setEntendu] = useState('');
   const [infoMicro, setInfoMicro] = useState('');
-  const [surAppareil, setSurAppareil] = useState(false);
+  const [micro, setMicro] = useState<'verification' | 'local' | 'coupe'>('verification');
   const [camEtat, setCamEtat] = useState<EtatCamera>('eteinte');
   const [posture, setPosture] = useState<PostureCam>('absent');
   const [agite, setAgite] = useState(false);
@@ -55,7 +58,7 @@ export default function Boitier() {
   const mesureRef = useRef<Mesure | null>(null);
   const envoye = useRef<{ posture: PostureCam; agitation: boolean } | null>(null);
   const sexeRef = useRef<'H' | 'F'>('H');
-  sexeRef.current = patient?.dossier.sexe ?? 'H';
+  sexeRef.current = patient?.sexe ?? 'H';
 
   // ───────── Capteur ─────────
   const detecteur = useMemo(
@@ -209,7 +212,11 @@ export default function Boitier() {
 
   /** Micro ouvert à la demande (le patient appelle Alad'2). */
   const ecouterMaintenant = useCallback(() => {
-    if (arretEcoute.current) return;
+    if (arretEcoute.current || visiteRef.current) return;
+    if (!ecouteSurAppareil()) {
+      setInfoMicro(messageErreur('hors-appareil'));
+      return;
+    }
     setEcoute(true);
     setEntendu('');
     signaler(false, true);
@@ -281,6 +288,21 @@ export default function Boitier() {
     if (!pause) envoye.current = null; // renvoyer la posture actuelle à la reprise
   }, [pause]);
 
+  // Mode visite : la caméra est réellement coupée (voyant éteint), puis relancée à la fin de la visite.
+  const coupePourVisite = useRef(false);
+  useEffect(() => {
+    if (ch?.visite && camEtat === 'active') {
+      coupePourVisite.current = true;
+      detecteur.arreter();
+      mesureRef.current = null;
+    } else if (!ch?.visite && coupePourVisite.current) {
+      coupePourVisite.current = false;
+      envoye.current = null;
+      detecteur.reinitialiser();
+      void detecteur.demarrer();
+    }
+  }, [ch?.visite, camEtat, detecteur]);
+
   useEffect(() => {
     document.title = `Alad’2 · boîtier chambre ${chambre}`;
     (window as unknown as { __alad: unknown }).__alad = { detecteur, chambre };
@@ -289,13 +311,11 @@ export default function Boitier() {
 
   const activer = () => {
     setActif(true);
-    // Débloque la synthèse vocale (Chrome exige un clic).
-    try {
-      speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-    } catch {
-      /* rien */
-    }
-    void verifierSurAppareil().then(setSurAppareil);
+    debloquerVoix(reglagesRef.current);
+    void verifierSurAppareil().then((ok) => {
+      setMicro(ok ? 'local' : 'coupe');
+      if (!ok) setInfoMicro(messageErreur('hors-appareil'));
+    });
     void detecteur.demarrer();
   };
 
@@ -352,12 +372,22 @@ export default function Boitier() {
           <span className={`bx-pastille ${connecte ? 'ok' : 'ko'}`}>
             <Icone nom={connecte ? 'wifi' : 'wifioff'} /> {connecte ? 'Multiplexe' : 'Hors ligne'}
           </span>
-          <span className={`bx-pastille ${camEtat === 'active' ? (pause ? 'pause' : 'ok') : camEtat === 'erreur' ? 'ko' : ''}`}>
+          <span className={`bx-pastille ${camEtat === 'active' ? (pause ? 'pause' : 'ok') : camEtat === 'erreur' ? 'ko' : ch?.visite && coupePourVisite.current ? 'pause' : ''}`}>
             <Icone nom="radar" />{' '}
-            {camEtat === 'active' ? (pause ? 'Capteur en pause' : 'Capteur actif') : camEtat === 'chargement' ? 'Démarrage…' : camEtat === 'erreur' ? 'Caméra' : 'Capteur éteint'}
+            {camEtat === 'active'
+              ? pause
+                ? 'Capteur en pause'
+                : 'Capteur actif'
+              : camEtat === 'chargement'
+                ? 'Démarrage…'
+                : camEtat === 'erreur'
+                  ? 'Caméra'
+                  : ch?.visite
+                    ? 'Capteur coupé · visite'
+                    : 'Capteur éteint'}
           </span>
-          <span className={`bx-pastille ${reconnaissanceDispo() && !infoMicro ? 'ok' : 'ko'}`}>
-            <Icone nom="micro" /> {reconnaissanceDispo() ? (surAppareil ? 'Micro · sur l’appareil' : 'Micro') : 'Micro indisponible'}
+          <span className={`bx-pastille ${micro === 'local' && !infoMicro ? 'ok' : micro === 'coupe' ? 'ko' : ''}`}>
+            <Icone nom="micro" /> {micro === 'local' ? 'Micro · sur l’appareil' : micro === 'coupe' ? 'Micro coupé · boutons' : 'Micro'}
           </span>
           <button className="bx-icone" onClick={() => setPanneau((p) => !p)} title="Réglages (V)">
             <Icone nom="reglages" />
@@ -389,6 +419,9 @@ export default function Boitier() {
           )}
           {entendu && <p className="bx-patient">« {entendu} »</p>}
           {infoMicro && <p className="bx-info">{infoMicro} – utilisez les réponses ci-dessous</p>}
+          {actif && voixListe.length === 0 && (
+            <p className="bx-info">Aucune voix française installée sur l’appareil : Alad’2 s’affiche en sous-titres (pas de voix en ligne)</p>
+          )}
         </div>
       </main>
 
@@ -397,7 +430,9 @@ export default function Boitier() {
           <Capteur mesureRef={mesureRef} />
           {camEtat !== 'active' && (
             <div className="bx-capteur-voile">
-              {camEtat === 'erreur' ? (
+              {ch?.visite && camEtat !== 'chargement' ? (
+                <span>Capteur coupé pendant la visite</span>
+              ) : camEtat === 'erreur' ? (
                 <>
                   <span>{detecteur.erreur}</span>
                   <button onClick={() => void detecteur.demarrer()}>Réessayer</button>
@@ -455,9 +490,10 @@ export default function Boitier() {
           <label>
             Voix
             <select value={voixActuelle?.voiceURI ?? ''} onChange={(e) => setReglages((r) => ({ ...r, voix: e.target.value }))}>
+              {voixListe.length === 0 && <option value="">Aucune voix française sur l’appareil</option>}
               {voixListe.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name} {v.localService ? '· sur l’appareil' : '· en ligne'}
+                  {v.name}
                 </option>
               ))}
             </select>
@@ -477,7 +513,8 @@ export default function Boitier() {
             <Icone nom="hautparleur" /> Écouter un essai
           </button>
           <p>
-            Synthèse et reconnaissance {surAppareil ? 'sur l’appareil' : 'via le navigateur'} · réglages enregistrés sur ce poste.
+            Voix et reconnaissance vocale sur l’appareil uniquement : rien n’est envoyé en ligne
+            {micro === 'coupe' ? ' (micro coupé : reconnaissance locale indisponible)' : ''} · réglages enregistrés sur ce poste.
           </p>
         </div>
       )}
