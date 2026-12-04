@@ -213,3 +213,32 @@
 .bx-adresse button { border: 0; border-radius: 0.5rem; background: var(--sarcelle); color: #fff; font-weight: 700; padding: 0.5rem 0.8rem; }
 .bx-reglages .bx-erreur { color: #ff98a5; }
 .bx-mvt { margin: 0; display: inline-flex; gap: 0.45rem; align-items: center; background: rgba(255, 159, 67, 0.16); color: #ffc58a; border-radius: 999px; padding: 0.35rem 0.9rem; font-size: 1rem; font-weight: 600; }
+
+/* ═════════════════════════ RESPONSIVE ═════════════════════════
+   Écran étroit ou en portrait : la caméra passe en haut, le reste de l'écran suit en colonne (rien ne se superpose). */
+@media (max-width: 1000px), (orientation: portrait) {
+  .bx {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .bx-capteur {
+    order: -1;
+    position: relative;
+    top: auto;
+    right: auto;
+    width: min(100%, 40rem);
+    margin: 0 auto;
+    padding: 1rem 1rem 0;
+  }
+  .bx-haut { flex-wrap: wrap; gap: 0.7rem; padding: 0.8rem 1rem; }
+  .bx-etats { flex-wrap: wrap; justify-content: flex-end; }
+  .bx-centre { flex: 1; padding: 2rem 1.2rem; }
+  .bx-sous-titres { min-height: 0; }
+  .bx-secours { opacity: 1; padding: 0.9rem 1rem 1.1rem; }
+  .bx-groupe > span { width: 100%; }
+  .bx-reglages { top: 1rem; left: 1rem; right: 1rem; width: auto; }
+}
