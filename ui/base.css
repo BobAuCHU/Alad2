@@ -6,17 +6,17 @@
   --surface-2: #f4f7fa;
   --encre: #0f2233;
   --encre-2: #4a5d70;
-  --encre-3: #8496a8;
+  --encre-3: #5b6b7c; /* 5:1 sur blanc (WCAG AA) */
   --ligne: #d9e2ea;
   --marine: #10324a;
   --marine-2: #174463;
-  --sarcelle: #2aa198;
+  --sarcelle: #17776f; /* blanc sur sarcelle : 5:1 */
   --sarcelle-fond: #ddf3f0;
   --ambre: #ffc56b;
   --jaune: #d4a106;
   --jaune-encre: #7a5c00;
   --jaune-fond: #fff7d1;
-  --orange: #e8740c;
+  --orange: #b85200; /* blanc sur orange : 5:1 */
   --orange-encre: #9a4700;
   --orange-fond: #ffefdc;
   --rouge: #d7263d;

@@ -230,9 +230,8 @@ export default function Multiplexe() {
   const compte = (f: Filtre) => filtrer(etat.chambres, etat.patients, f).length;
   // Sans la fiche, la grille a toute la largeur : on y met davantage de colonnes.
   const n = visibles.length;
-  const colonnes = ficheOuverte
-    ? n > 20 ? 5 : n > 9 ? 4 : n > 4 ? 3 : 2
-    : n > 24 ? 6 : n > 12 ? 5 : n > 6 ? 4 : n > 2 ? 3 : 2;
+  // Tuiles lisibles avant tout : on garde assez de place pour le texte, quitte à faire défiler.
+  const colonnes = ficheOuverte ? (n > 4 ? 3 : 2) : n > 12 ? 5 : n > 6 ? 4 : 3;
   const voir = (num: string) => {
     setSel(num);
     setOnglet('direct');
@@ -433,55 +432,67 @@ function BoutonJyvais({ c, petit, kbd }: { c: Chambre; petit?: boolean; kbd?: bo
   );
 }
 
+/** Nombre de cartes d'alerte affichées en haut : au-delà, un bouton « + N ». */
+const CARTES_MAX = 4;
+
 function Bandeau({ alertes, patients, maintenant, onVoir }: { alertes: Chambre[]; patients: Patient[]; maintenant: number; onVoir: (n: string) => void }) {
-  const c = alertes[0];
-  if (!c) {
+  if (!alertes.length) {
     return (
-      <div className="mx-bandeau calme">
-        <Icone nom="bouclier" /> Toutes les chambres sont calmes · les boîtiers Alad’2 veillent
+      <div className="mx-bandeau calme" role="status">
+        <Icone nom="bouclier" /> <span>Toutes les chambres sont calmes · les boîtiers Alad’2 veillent</span>
       </div>
     );
   }
-  const p = patients.find((x) => x.id === c.patientId);
+  const visibles = alertes.slice(0, CARTES_MAX);
+  const reste = alertes.length - visibles.length;
+  return (
+    <section className="mx-alertes" aria-label={`${alertes.length} alerte${alertes.length > 1 ? 's' : ''} en cours`} aria-live="polite">
+      {visibles.map((c, i) => (
+        <CarteAlerte key={c.numero} c={c} p={patients.find((x) => x.id === c.patientId)} maintenant={maintenant} principale={i === 0} onVoir={onVoir} />
+      ))}
+      {reste > 0 && (
+        <button className="mx-alertes-plus" onClick={() => onVoir(alertes[CARTES_MAX].numero)}>
+          + {reste} autre{reste > 1 ? 's' : ''} alerte{reste > 1 ? 's' : ''}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Une alerte, lisible de loin : le numéro de chambre, ce que le capteur a vu (icône + mot), depuis quand.
+ * La couleur n'est jamais seule : l'icône et le texte disent la même chose.
+ */
+function CarteAlerte({ c, p, maintenant, principale, onVoir }: { c: Chambre; p?: Patient; maintenant: number; principale: boolean; onVoir: (n: string) => void }) {
   const chute = c.statut === 'chute';
   const r = raisonDe(c);
-  const autres = alertes.slice(1);
+  const titre = chute ? 'CHUTE' : c.alerteTitre ?? r.label;
+  const depuis = duree((maintenant - (c.alerteDepuis ?? maintenant)) / 1000);
   return (
-    <div className={`mx-bandeau a-${c.alerte} ${chute ? 'chute' : ''} ${c.soignantEnRoute ? 'en-route' : ''}`} onClick={() => onVoir(c.numero)}>
-      <span className="mx-bandeau-ch">
-        <small>Ch.</small>
-        {c.numero}
-      </span>
-      <IconesAlerte c={c} taille="l" />
-      <span className="mx-bandeau-titre">
-        <strong>{chute ? 'CHUTE' : c.alerteTitre}</strong>
-        <small>
-          {nomPatient(p)} · {r.label}
-          {c.intentionTexte && !chute ? ` · « ${c.intentionTexte} »` : ''}
-          {chute && c.chuteEnCours ? ` · au sol depuis ${duree((maintenant - c.chuteEnCours.at) / 1000)}` : ` · depuis ${duree((maintenant - (c.alerteDepuis ?? maintenant)) / 1000)}`}
-        </small>
-      </span>
-      {c.soignantEnRoute ? <EnRoute c={c} maintenant={maintenant} /> : <BoutonJyvais c={c} kbd />}
-      <button
-        className="btn-pris"
-        onClick={(e) => {
-          e.stopPropagation();
-          infirmiere.priseEnCharge(c.numero);
-        }}
-      >
-        <Icone nom="pris" /> Pris en charge <kbd>P</kbd>
-      </button>
-      {autres.length > 0 && (
-        <span className="mx-bandeau-autres" onClick={(e) => e.stopPropagation()}>
-          {autres.slice(0, 4).map((a) => (
-            <button key={a.numero} className={`autre a-${a.alerte} ${a.soignantEnRoute ? 'en-route' : ''}`} onClick={() => onVoir(a.numero)} title={a.alerteTitre}>
-              <Icone nom={raisonDe(a).icone} /> {a.numero}
-            </button>
-          ))}
-          {autres.length > 4 && <span>+{autres.length - 4}</span>}
+    <article className={`carte-alerte a-${c.alerte} ${chute ? 'chute' : ''} ${c.soignantEnRoute ? 'en-route' : ''} ${principale ? 'principale' : ''}`}>
+      <button className="carte-voir" onClick={() => onVoir(c.numero)} aria-label={`Chambre ${c.numero} : ${titre}, ${nomPatient(p) || 'patient'}, depuis ${depuis}. Ouvrir la fiche`}>
+        <span className="carte-ch">
+          <small>Chambre</small>
+          {c.numero}
         </span>
+        <Pastille icone={r.icone} couleur={c.alerte} taille="l" />
+        <span className="carte-texte">
+          <strong>{titre}</strong>
+          <span>
+            {nomPatient(p)} · depuis {depuis}
+            {c.soignantEnRoute ? ' · infirmière en route' : ''}
+          </span>
+        </span>
+      </button>
+      {principale && (
+        <div className="carte-actions">
+          {c.soignantEnRoute ? <EnRoute c={c} maintenant={maintenant} /> : <BoutonJyvais c={c} kbd />}
+          <button className="btn-pris" onClick={() => infirmiere.priseEnCharge(c.numero)}>
+            <Icone nom="pris" /> Pris en charge <kbd>P</kbd>
+          </button>
+        </div>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -490,53 +501,75 @@ const POSTURE_CAPTEUR: Record<Chambre['posture'], string> = { absent: 'personne'
 
 // ───────────────────────── Tuile d'une chambre ─────────────────────────
 
+/** Ce que la tuile dit d'un coup d'œil : un libellé, une icône, une précision. Toujours écrit, jamais seulement coloré. */
+function etatTuile(c: Chambre, maintenant: number): { label: string; detail: string; icone: string } {
+  if (c.alerte) {
+    const r = raisonDe(c);
+    const depuis = duree((maintenant - (c.alerteDepuis ?? maintenant)) / 1000);
+    return {
+      label: c.statut === 'chute' ? 'CHUTE' : c.alerteTitre ?? r.label,
+      detail: c.soignantEnRoute ? `Infirmière en route · ${depuis}` : `Depuis ${depuis}`,
+      icone: r.icone,
+    };
+  }
+  if (c.visite) return { label: 'Visite', detail: 'Alertes suspendues · caméra coupée', icone: 'visite' };
+  if (!c.boitier) return { label: 'Pas de boîtier', detail: 'Aucune surveillance', icone: 'lune' };
+  if (c.arme) return { label: 'Calme · couché', detail: 'Surveillance active', icone: 'lune' };
+  return { label: 'Attend le coucher', detail: 'Surveillance pas encore armée', icone: 'lit' };
+}
+
 function Tuile({ c, p, choisie, maintenant, onChoisir }: { c: Chambre; p?: Patient; choisie: boolean; maintenant: number; onChoisir: () => void }) {
-  const calme = c.visite
-    ? { label: c.visiteAuto ? 'Visite auto · comptage' : 'Visite', icone: 'visite' }
-    : !c.boitier
-      ? { label: 'Calme', icone: 'lune' }
-      : c.arme
-        ? { label: 'Calme · couché', icone: 'lune' }
-        : { label: 'Attend le coucher', icone: 'lit' };
+  const etat = etatTuile(c, maintenant);
+  const dernier = c.journal[c.journal.length - 1];
   return (
     <article
       className={`tuile ${c.alerte ? `a-${c.alerte}` : ''} ${c.statut === 'chute' ? 'chute' : ''} ${choisie ? 'choisie' : ''} ${c.visite ? 'visite' : ''} ${c.soignantEnRoute ? 'en-route' : ''}`}
       onClick={onChoisir}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onChoisir();
+        }
+      }}
+      tabIndex={0}
+      aria-current={choisie ? 'true' : undefined}
+      aria-label={`Chambre ${c.numero}, ${p ? nomPatient(p) : 'patient inconnu'}, ${etat.label}. ${etat.detail}`}
     >
       <header>
         <span className="tuile-num">{c.numero}</span>
         <span className="tuile-patient">
           <strong>{p ? `${p.civilite} ${p.nom}` : '—'}</strong>
-          <small>{p?.dossier.age} ans</small>
+          <small>{p ? `${p.dossier.age} ans` : ''}</small>
         </span>
         <span className={`risque r-${c.risque.niveau}`} title={`${RISQUE[c.risque.niveau]} : ${c.risque.raison}`}>
           {RISQUE_COURT[c.risque.niveau]}
         </span>
       </header>
-      {c.alerte ? (
-        <div className="tuile-alerte">
-          <IconesAlerte c={c} taille="s" />
-          <strong>{c.statut === 'chute' ? 'CHUTE' : c.alerteTitre}</strong>
+      <div className="tuile-etat">
+        <Pastille icone={etat.icone} couleur={c.alerte} taille="m" />
+        <div>
+          <strong>{etat.label}</strong>
+          <small>{etat.detail}</small>
         </div>
-      ) : (
-        <div className="tuile-calme">
-          <Icone nom={calme.icone} /> {calme.label}
-          {c.lumiere && <Icone nom="ampoule" className="tuile-lumiere" />}
-        </div>
-      )}
+      </div>
       <footer>
         {c.alerte && (c.soignantEnRoute ? <EnRoute c={c} maintenant={maintenant} court /> : <BoutonJyvais c={c} petit />)}
+        {c.visiteAuto && !c.visite && <span className="tuile-mvt">Plusieurs personnes · image masquée</span>}
         {c.mouvements.length > 0 && !c.alerte && (
           <span className="tuile-mvt" title={c.mouvements.map((m) => MOUVEMENT[m.type].label).join(', ')}>
-            <Icone nom="vertige" /> {c.mouvements.length}
+            <Icone nom="vertige" /> {c.mouvements.length} mouvement{c.mouvements.length > 1 ? 's' : ''}
           </span>
         )}
-        {c.boitier && (
-          <span className={`tuile-boitier ${c.parle ? 'parle' : c.ecoute ? 'ecoute' : ''}`} title="Boîtier connecté">
-            <Icone nom={c.parle ? 'hautparleur' : c.ecoute ? 'oreille' : 'radar'} />
-          </span>
-        )}
+        <span className={`tuile-boitier ${c.parle ? 'parle' : c.ecoute ? 'ecoute' : ''} ${c.boitier ? '' : 'absent'}`}>
+          <Icone nom={c.parle ? 'hautparleur' : c.ecoute ? 'oreille' : 'radar'} />
+          {c.parle ? 'Alad’2 parle' : c.ecoute ? 'Alad’2 écoute' : c.boitier ? 'Boîtier' : 'Hors ligne'}
+        </span>
       </footer>
+      {dernier && (
+        <p className="tuile-dernier">
+          <time>{dernier.heure}</time> {dernier.texte}
+        </p>
+      )}
     </article>
   );
 }
@@ -651,10 +684,11 @@ function Direct({ c, p, maintenant }: { c: Chambre; p?: Patient; maintenant: num
       <div className={`direct-statut ${c.alerte ? `a-${c.alerte}` : ''}`}>
         <Icone nom={c.visite ? 'visite' : st.icone} taille="2rem" />
         <div>
-          <strong>{c.visite ? (c.visiteAuto ? 'Visite automatique' : 'Visite en cours') : st.label}</strong>
+          <strong>{c.visite ? 'Visite en cours' : c.visiteAuto ? 'Plusieurs personnes' : st.label}</strong>
           <span>
             {c.intention ? `Motif : ${LIBELLE_INTENTION[c.intention]}` : c.boitier ? (c.arme ? 'Surveillance active' : 'Boîtier en attente du patient couché') : 'Pas de boîtier connecté'}
             {c.lumiere ? ' · lumière allumée' : ''}
+            {c.visiteAuto && !c.visite ? ' · image masquée, alertes actives' : ''}
             {c.boitier && !c.visite && c.posture !== 'absent' ? ` · capteur : ${POSTURE_CAPTEUR[c.posture]}` : ''}
           </span>
         </div>

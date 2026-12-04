@@ -30,6 +30,12 @@ export interface Mesure {
 
 export type EtatCamera = 'eteinte' | 'chargement' | 'active' | 'erreur';
 
+/** Une personne vue : squelette dans l'image (0–1) et, si MediaPipe le fournit, squelette 3D (mètres). */
+export interface Personne {
+  lm: NormalizedLandmark[];
+  monde?: NormalizedLandmark[];
+}
+
 // Réglages (tout est ici pour pouvoir ajuster sur place).
 export const REGLAGES = {
   angleCouche: 55, // tronc plus incliné que ça → couché
@@ -37,8 +43,7 @@ export const REGLAGES = {
   basImage: 0.7, // sans hauteur de lit connue : hanches plus bas que ça dans l'image (couché) → au sol
   sousLit: 0.4, // couché avec les hanches plus bas que le lit de X × tronc (min. 0,1 image) → au sol
   chuteHanches: 0.5, // hanches descendues de X × tronc (min. 0,15 image) en 1,5 s → chute brusque
-  // Jambes : mesurées en largeurs d'épaules (elles ne se raccourcissent pas quand on se penche vers la caméra,
-  // contrairement au tronc). Debout : cuisse ≈ 1,1 et hanches → chevilles ≈ 2,2. Assis : cuisse ≈ 0, chevilles ≈ 1,1.
+  // Jambes mesurées dans l'image, en largeurs d'épaules (repli quand MediaPipe ne fournit pas la 3D).
   cuisseDebout: 0.6, // genou nettement sous la hanche → debout
   cuisseAssise: 0.35, // genou à hauteur de hanche → assis
   jambeDebout: 1.6, // hanches → chevilles au-delà → debout
@@ -47,6 +52,17 @@ export const REGLAGES = {
   solY: 0.85, // …et au niveau du sol de l'image → assis par terre (au sol)
   angleAssisPenche: 75, // tronc incliné jusqu'à ça, chevilles bien plus bas que les hanches → assis penché, pas couché
   jambeAssisPenche: 0.8, // chevilles plus bas que les hanches de X largeurs d'épaules
+  // Jambes mesurées en 3D, en longueurs de tronc (≈ 0,5 m) : indépendantes de l'angle de la caméra.
+  // Debout : cuisse ≈ 0,9, hanches → chevilles ≈ 1,8. Assis : cuisse ≈ 0, chevilles ≈ 0,9 (pieds sous les genoux) ou 0.
+  monde: {
+    cuisseDebout: 0.6,
+    cuisseAssise: 0.4,
+    jambeDebout: 1.4,
+    jambeAssise: 1.2,
+    jambeSol: 0.5,
+    jambeAssisPenche: 0.8,
+    hanchesSol: 0.8, // hanches plus bas que ça dans l'image (jambes étendues au sol) → au sol
+  },
   aspect: 4 / 3, // ratio par défaut (640 × 480). Le vrai ratio du flux est lu à l'ouverture de la caméra : 1 unité horizontale ≈ `aspect` unité verticale.
   tailleMin: 0.2, // une personne est comptée si son squelette fait au moins X de l'image (couché, il s'étend en largeur)
   memePersonne: 0.15, // deux squelettes dont les épaules sont à moins de X de l'image sont la même personne
@@ -66,6 +82,7 @@ export const REGLAGES = {
   redressementMs: 1000, // passe de « à plat » à assis en moins de 1 s → redressement brusque (un sujet âgé met 2 à 4 s)
   tentatives: 3, // nombre de tentatives (s'asseoir depuis couché, se mettre debout)…
   tentativesMs: 60_000, // …dans cette durée → tentatives multiples
+  leveeEpaulesCouche: 0.08, // hanches cachées : épaules remontées de X depuis la position couchée → assis
 };
 
 /** Écart-type. */
@@ -87,48 +104,87 @@ const dansImage = (l: NormalizedLandmark | undefined) => !!l && vis(l) > REGLAGE
 const milieuVu = (a: NormalizedLandmark, b: NormalizedLandmark) =>
   dansImage(a) && dansImage(b) ? mid(a, b) : dansImage(a) ? { x: a.x, y: a.y, v: vis(a) } : dansImage(b) ? { x: b.x, y: b.y, v: vis(b) } : null;
 
+/** Même chose en 3D : on prend les points 3D des côtés qui sont dans l'image. */
+function vuEnMonde(lm: NormalizedLandmark[], M: NormalizedLandmark[], a: number, b: number): NormalizedLandmark | null {
+  const va = dansImage(lm[a]);
+  const vb = dansImage(lm[b]);
+  if (va && vb) return { x: (M[a].x + M[b].x) / 2, y: (M[a].y + M[b].y) / 2, z: (M[a].z + M[b].z) / 2, visibility: 1 };
+  if (va) return M[a];
+  if (vb) return M[b];
+  return null;
+}
+
 /**
- * Personnes présentes dans l'image, parmi les squelettes détectés. Un squelette compte s'il a les épaules visibles
- * et s'il est assez grand. Deux squelettes dont les épaules sont au même endroit ne comptent qu'une fois.
+ * Tronc et jambes en 3D (mètres). Le tronc est mesuré par rapport à la verticale (axe y), la cuisse et la cheville
+ * par leur hauteur au-dessus ou au-dessous des hanches, rapportées à la longueur du tronc.
+ * Une cuisse pointée vers la caméra a ainsi une hauteur nulle (elle n'apparaît plus « debout » dans l'image).
  */
-export function personnesVues(poses: NormalizedLandmark[][]): NormalizedLandmark[][] {
+function mesurerDansLEspace(lm: NormalizedLandmark[], M: NormalizedLandmark[]) {
+  const epaules = { x: (M[11].x + M[12].x) / 2, y: (M[11].y + M[12].y) / 2, z: (M[11].z + M[12].z) / 2 };
+  const hanches = vuEnMonde(lm, M, 23, 24);
+  if (!hanches) return null;
+  const tx = epaules.x - hanches.x;
+  const ty = epaules.y - hanches.y;
+  const tz = epaules.z - hanches.z;
+  const longueur = Math.hypot(tx, ty, tz) || 0.001;
+  const angle = (Math.acos(Math.min(1, Math.abs(ty) / longueur)) * 180) / Math.PI;
+  const genoux = vuEnMonde(lm, M, 25, 26);
+  const chevilles = vuEnMonde(lm, M, 27, 28);
+  return {
+    angle,
+    cuisse: genoux ? Math.abs(genoux.y - hanches.y) / longueur : null,
+    chevilles: chevilles ? Math.abs(chevilles.y - hanches.y) / longueur : null,
+  };
+}
+
+/** Personnes présentes, parmi les squelettes détectés. Un squelette compte s'il a les épaules visibles et s'il est assez grand. */
+export function personnesVues(poses: Personne[]): Personne[] {
   const candidats = poses
-    .filter((lm) => lm && lm.length >= 29 && vis(lm[11]) > 0.5 && vis(lm[12]) > 0.5)
-    .map((lm) => {
-      const pts = lm.filter((l) => vis(l) > 0.5);
-      const largeur = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
-      const hauteur = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
-      return { lm, taille: Math.max(largeur, hauteur), centre: mid(lm[11], lm[12]) };
+    .filter((p) => p.lm && p.lm.length >= 29 && vis(p.lm[11]) > 0.5 && vis(p.lm[12]) > 0.5)
+    .map((p) => {
+      const pts = p.lm.filter((l) => vis(l) > 0.5);
+      const largeur = Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x));
+      const hauteur = Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y));
+      return { p, taille: Math.max(largeur, hauteur), centre: mid(p.lm[11], p.lm[12]) };
     })
     .filter((c) => c.taille >= REGLAGES.tailleMin)
     .sort((a, b) => b.taille - a.taille);
+  // Deux squelettes aux épaules au même endroit : une seule personne (le plus grand est gardé).
   const retenus: typeof candidats = [];
   for (const c of candidats) {
     if (retenus.some((r) => Math.hypot(r.centre.x - c.centre.x, r.centre.y - c.centre.y) < REGLAGES.memePersonne)) continue;
     retenus.push(c);
   }
-  return retenus.map((r) => r.lm);
+  return retenus.map((r) => r.p);
 }
 
 /**
  * La personne suivie : celle dont le centre des épaules est le plus proche de la précédente image,
  * sinon la plus grande (la plus proche de la caméra). Les autres personnes sont comptées mais pas analysées.
  */
-export function choisirPrincipal(personnes: NormalizedLandmark[][], precedent: { x: number; y: number } | null): NormalizedLandmark[] | undefined {
+export function choisirPrincipal(personnes: Personne[], precedent: { x: number; y: number } | null): Personne | undefined {
   if (!personnes.length) return undefined;
   if (!precedent) return personnes[0];
   let meilleure = personnes[0];
   let meilleureDistance = Infinity;
-  for (const lm of personnes) {
-    const c = mid(lm[11], lm[12]);
+  for (const p of personnes) {
+    const c = mid(p.lm[11], p.lm[12]);
     const d = Math.hypot(c.x - precedent.x, c.y - precedent.y);
     if (d < meilleureDistance) {
-      meilleure = lm;
+      meilleure = p;
       meilleureDistance = d;
     }
   }
   return meilleure;
 }
+
+/** Paires de points reliés pour dessiner le squelette. */
+export const OS: [number, number][] = [
+  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+  [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27], [24, 26], [26, 28],
+  [0, 11], [0, 12],
+];
 
 export class Detecteur {
   etat: EtatCamera = 'eteinte';
@@ -139,6 +195,12 @@ export class Detecteur {
   private pose: PoseLandmarker | null = null;
   private raf = 0;
   private dernierTemps = -1;
+  /**
+   * Chaque démarrage porte un numéro de session. Si `arreter()` est appelé pendant le démarrage (visite),
+   * les étapes en attente se rendent compte qu'elles sont périmées et coupent ce qu'elles viennent d'ouvrir :
+   * sans cela la caméra se rallumait après la visite.
+   */
+  private session = 0;
 
   // Suivi
   private candidate: PostureCam = 'absent';
@@ -149,6 +211,8 @@ export class Detecteur {
   private energie = 0;
   private agiteDepuis = 0;
   private epaulesAssise: { y: number; tronc: number } | null = null;
+  /** Hauteur des épaules quand la personne est couchée : sert à voir qu'elle se redresse même si les hanches sont cachées. */
+  private epaulesCouche: number | null = null;
   /** Hauteur des hanches sur le lit (assis ou couché) : sert à distinguer « couché au lit » de « au sol ». */
   private hanchesLit: number | null = null;
   private dernierTronc = 0.25;
@@ -160,7 +224,6 @@ export class Detecteur {
   private leverA = 0;
   private fenetre: { t0: number; xs: number[]; angles: number[]; images: number } | null = null;
   private tentatives: number[] = [];
-
   /** Ratio largeur / hauteur du flux de la caméra (lu à l'ouverture). */
   ratio = REGLAGES.aspect;
   /** Nombre de personnes présentes (stabilisé), tel que signalé. */
@@ -185,6 +248,8 @@ export class Detecteur {
 
   async demarrer() {
     if (this.etat === 'active' || this.etat === 'chargement') return;
+    const s = ++this.session;
+    const perime = () => s !== this.session;
     this.changerEtat('chargement');
     try {
       // 1. Le modèle (local) d'abord : c'est le plus long.
@@ -205,12 +270,18 @@ export class Detecteur {
           this.pose = await PoseLandmarker.createFromOptions(fichiers, options('CPU'));
         }
       }
+      if (perime()) return;
       this.modeleCharge = true;
       // 2. La caméra.
-      this.flux = await navigator.mediaDevices.getUserMedia({
+      const flux = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false,
       });
+      if (perime()) {
+        flux.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.flux = flux;
       const reglages = this.flux.getVideoTracks()[0]?.getSettings();
       if (reglages?.width && reglages?.height) this.ratio = reglages.width / reglages.height;
       const video = document.createElement('video');
@@ -218,10 +289,15 @@ export class Detecteur {
       video.playsInline = true;
       video.srcObject = this.flux;
       await video.play();
+      if (perime()) {
+        this.arreter();
+        return;
+      }
       this.video = video;
       this.changerEtat('active');
       this.boucle();
     } catch (e) {
+      if (perime()) return;
       const nom = (e as DOMException)?.name;
       const msg =
         nom === 'NotAllowedError'
@@ -235,6 +311,7 @@ export class Detecteur {
   }
 
   arreter() {
+    this.session++; // annule un démarrage en cours
     cancelAnimationFrame(this.raf);
     this.flux?.getTracks().forEach((t) => t.stop());
     this.flux = null;
@@ -249,6 +326,7 @@ export class Detecteur {
   /** Oublie la position assise de référence (nouvelle démo). */
   reinitialiser() {
     this.epaulesAssise = null;
+    this.epaulesCouche = null;
     this.hanchesLit = null;
     this.historique = [];
     this.brusqueA = -Infinity;
@@ -271,11 +349,15 @@ export class Detecteur {
     } catch {
       return;
     }
-    const personnes = personnesVues((res.landmarks ?? []) as NormalizedLandmark[][]);
+    const poses: Personne[] = (res.landmarks ?? []).map((lm, i) => ({
+      lm: lm as NormalizedLandmark[],
+      monde: res.worldLandmarks?.[i] as NormalizedLandmark[] | undefined,
+    }));
+    const personnes = personnesVues(poses);
     this.compterPresence(personnes.length, now);
     const principal = choisirPrincipal(personnes, this.centrePrec);
-    this.centrePrec = principal ? mid(principal[11], principal[12]) : null;
-    this.analyser(principal, now);
+    this.centrePrec = principal ? mid(principal.lm[11], principal.lm[12]) : null;
+    this.analyser(principal?.lm, now, principal?.monde);
   };
 
   /** Le nombre de personnes ne compte que s'il reste le même assez longtemps : pas de faux positif sur une image. */
@@ -292,8 +374,11 @@ export class Detecteur {
     }
   }
 
-  /** Public pour les tests (squelettes simulés). */
-  analyser(lm: NormalizedLandmark[] | undefined, now: number) {
+  /**
+   * Public pour les tests. `lm` : squelette dans l'image. `monde` : squelette 3D (mètres), si disponible :
+   * la posture se lit alors dans le vrai espace, ce qui ne dépend pas de l'angle de la caméra.
+   */
+  analyser(lm: NormalizedLandmark[] | undefined, now: number, monde?: NormalizedLandmark[]) {
     let brute: PostureCam = 'absent';
     let angle = 0;
     let points: Point[] | null = null;
@@ -303,21 +388,33 @@ export class Detecteur {
       const S = mid(lm[11], lm[12]);
       const H = milieuVu(lm[23], lm[24]);
       const R = REGLAGES;
+      const M = monde && monde.length >= 29 && vis(monde[11]) > 0.4 && vis(monde[12]) > 0.4 ? monde : null;
 
       if (H) {
         const dx = S.x - H.x;
         const dy = S.y - H.y;
         const tronc = Math.hypot(dx, dy) || 0.001;
-        angle = (Math.atan2(Math.abs(dx), Math.abs(dy)) * 180) / Math.PI;
+        const angleImage = (Math.atan2(Math.abs(dx), Math.abs(dy)) * 180) / Math.PI;
         // Tête plus basse que les hanches : forcément couché / au sol
         const teteEnBas = vis(lm[0]) > 0.4 && lm[0].y > H.y + 0.05;
-        // Unité de mesure des jambes : largeur d'épaules (ramenée à l'échelle verticale), sinon le tronc.
+
+        // Mesures en 3D si disponibles, sinon en image.
+        const mesure = M ? mesurerDansLEspace(lm, M) : null;
+        angle = mesure ? mesure.angle : angleImage;
+        // Image (position dans la pièce : lit, sol) et jambes en repli. Unité : largeur d'épaules, sinon le tronc.
         const largeur = Math.abs(lm[11].x - lm[12].x) * this.ratio;
         const unite = Math.max(largeur, tronc * 0.8);
         const A = milieuVu(lm[27], lm[28]);
-        const chevilles = A ? (A.y - H.y) / unite : null; // > 0 : chevilles plus bas que les hanches
+        const K = milieuVu(lm[25], lm[26]);
+        const cuisse = mesure ? mesure.cuisse : K ? (K.y - H.y) / unite : null;
+        const chevilles = mesure ? mesure.chevilles : A ? (A.y - H.y) / unite : null;
+        const seuils = mesure ? R.monde : { cuisseDebout: R.cuisseDebout, cuisseAssise: R.cuisseAssise, jambeDebout: R.jambeDebout, jambeAssise: R.jambeAssise, jambeSol: R.jambeSol, jambeAssisPenche: R.jambeAssisPenche };
         // Assis penché vers l'avant ou sur le côté : chevilles bien plus bas que les hanches, tronc pas à plat.
-        const assisPenche = chevilles !== null && chevilles > R.jambeAssisPenche && angle < R.angleAssisPenche;
+        const assisPenche = chevilles !== null && chevilles > seuils.jambeAssisPenche && angle < R.angleAssisPenche;
+        // Au sol assis ou jambes étendues au sol : chevilles à hauteur des hanches, et hanches près du sol.
+        const sol = mesure
+          ? chevilles !== null && chevilles < seuils.jambeSol && H.y > R.monde.hanchesSol
+          : chevilles !== null && A !== null && chevilles < seuils.jambeSol && A.y > R.solY;
 
         this.hanchesRecentes.push({ t: now, y: H.y });
         this.hanchesRecentes = this.hanchesRecentes.filter((h) => now - h.t < 1500);
@@ -331,15 +428,16 @@ export class Detecteur {
           const lit = this.hanchesLit;
           const sousLeLit = lit !== null ? H.y > lit + Math.max(0.1, R.sousLit * this.dernierTronc) : H.y > R.basImage;
           brute = sousLeLit || brusque || this.stable === 'debout' || this.stable === 'au_sol' ? 'au_sol' : 'allongee';
-        } else if (assisPenche || angle < R.angleDroit) {
+          if (brute === 'allongee' && this.stable === 'allongee') {
+            this.epaulesCouche = this.epaulesCouche === null ? S.y : this.epaulesCouche * 0.95 + S.y * 0.05;
+            this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.95 + H.y * 0.05;
+          }
+        } else {
+          // Tout le reste : assis, debout, penché, même si le tronc est incliné de 40 à 55°.
           this.dernierTronc = this.dernierTronc * 0.9 + tronc * 0.1;
-          const K = milieuVu(lm[25], lm[26]);
-          const cuisse = K ? (K.y - H.y) / unite : null;
           const jambesVues = cuisse !== null || chevilles !== null;
-          const debout = (cuisse !== null && cuisse > R.cuisseDebout) || (chevilles !== null && chevilles > R.jambeDebout);
-          // Chevilles au niveau du sol de l'image, à hauteur de hanches : assis par terre (ou jambes étendues au sol).
-          const sol = chevilles !== null && A !== null && chevilles < R.jambeSol && A.y > R.solY;
-          const assise = (cuisse !== null && cuisse < R.cuisseAssise) || (chevilles !== null && chevilles < R.jambeAssise);
+          const debout = (cuisse !== null && cuisse > seuils.cuisseDebout) || (chevilles !== null && chevilles > seuils.jambeDebout);
+          const assise = (cuisse !== null && cuisse < seuils.cuisseAssise) || (chevilles !== null && chevilles < seuils.jambeAssise);
           if (debout) brute = 'debout';
           else if (sol) brute = 'au_sol';
           else if (assise) brute = 'assise';
@@ -358,16 +456,15 @@ export class Detecteur {
             this.epaulesAssise = r ? { y: r.y * 0.9 + S.y * 0.1, tronc: r.tronc * 0.9 + tronc * 0.1 } : { y: S.y, tronc };
             this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.9 + H.y * 0.1;
           }
-        } else {
-          brute = this.stable === 'absent' ? 'assise' : this.stable;
-        }
-        if (brute === 'allongee' && this.stable === 'allongee') {
-          this.hanchesLit = this.hanchesLit === null ? H.y : this.hanchesLit * 0.95 + H.y * 0.05;
         }
       } else {
-        // Hanches hors champ : épaules seules.
+        // Hanches cachées (couverture, bord du lit) : on ne se fie qu'aux épaules.
         const ref = this.epaulesAssise;
-        brute = ref && S.y < ref.y - REGLAGES.monteeDebout * ref.tronc ? 'debout' : this.stable === 'absent' ? 'assise' : this.stable;
+        const remontees = this.epaulesCouche !== null && S.y < this.epaulesCouche - R.leveeEpaulesCouche;
+        if (ref && S.y < ref.y - R.monteeDebout * ref.tronc) brute = 'debout';
+        // Couché et épaules remontées : il s'est assis. Sans cela, la posture « couché » resterait figée.
+        else if (this.stable === 'allongee' || this.stable === 'au_sol') brute = remontees ? 'assise' : this.stable;
+        else brute = this.stable === 'absent' ? 'assise' : this.stable;
       }
     } else if (this.stable === 'debout' || this.stable === 'au_sol') {
       // Personne perdue juste après une descente rapide → elle est tombée hors champ.
@@ -501,11 +598,3 @@ export class Detecteur {
     }
   }
 }
-
-/** Paires de points reliés pour dessiner le squelette. */
-export const OS: [number, number][] = [
-  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
-  [11, 23], [12, 24], [23, 24],
-  [23, 25], [25, 27], [24, 26], [26, 28],
-  [0, 11], [0, 12],
-];

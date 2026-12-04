@@ -220,7 +220,7 @@ export interface Chambre {
   intentionTexte?: string;
   question: boolean;
   visite: boolean;
-  /** Visite déclenchée automatiquement (plusieurs personnes comptées) : le capteur continue de compter, sans rien transmettre. */
+  /** Plusieurs personnes comptées : image masquée sur le boîtier, caméra et alertes restent actives. */
   visiteAuto?: boolean;
   lumiere: boolean;
   boitier: boolean;

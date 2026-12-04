@@ -1,5 +1,5 @@
 /* ═════════════════════════ MULTIPLEXE ═════════════════════════ */
-html.html-mx { font-size: clamp(10px, 0.78vw, 22px); }
+html.html-mx { font-size: clamp(16px, 1.2vw, 26px); }
 html.html-mx, html.html-mx body { overflow: hidden; }
 
 .mx {
@@ -57,34 +57,6 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .mx-co.ok { color: #7fe0b0; }
 .mx-co.ko { color: #ff8a98; }
 
-/* Bandeau d'alerte */
-.mx-bandeau {
-  display: flex;
-  align-items: center;
-  gap: 1.4rem;
-  padding: 0.9rem 1.6rem;
-  font-size: 1.15rem;
-  cursor: pointer;
-  animation: apparait 0.3s ease-out;
-}
-.mx-bandeau.calme { background: var(--sarcelle-fond); color: #17645d; font-weight: 600; cursor: default; gap: 0.6rem; }
-.mx-bandeau.a-jaune { background: #f2c400; color: #3d2e00; }
-.mx-bandeau.a-orange { background: var(--orange); color: #fff; }
-.mx-bandeau.a-rouge { background: var(--rouge); color: #fff; }
-.mx-bandeau.a-rouge.chute:not(.en-route) { animation: clignote 0.6s infinite alternate; }
-.mx-bandeau.en-route { filter: saturate(0.75); }
-.mx-bandeau-ch small { font-size: 0.9rem; font-weight: 700; margin-right: 0.2rem; letter-spacing: 0; }
-.mx-bandeau-ch {
-  font-size: 2.4rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  padding-right: 1.2rem;
-  border-right: 2px solid currentColor;
-  line-height: 1;
-}
-.mx-bandeau-titre { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; min-width: 0; }
-.mx-bandeau-titre strong { font-size: 1.9rem; letter-spacing: -0.02em; line-height: 1.1; }
-.mx-bandeau-titre small { font-size: 1.05rem; opacity: 0.92; }
 
 
 .btn-jyvais, .btn-pris {
@@ -185,16 +157,17 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .fiche-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fiche-id strong { font-size: 1.5rem; letter-spacing: -0.02em; }
 .fiche-id span { color: var(--encre-2); font-size: 0.95rem; }
-.mx-onglets { display: flex; gap: 0.2rem; padding: 0.5rem 1rem 0; border-bottom: 1px solid var(--ligne); }
+.mx-onglets { display: flex; gap: 0.1rem; padding: 0.5rem 0.6rem 0; border-bottom: 1px solid var(--ligne); overflow-x: auto; }
 .mx-onglets button {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   border: 0;
   background: none;
-  padding: 0.7rem 0.9rem;
-  font-size: 1rem;
+  padding: 0.6rem 0.6rem;
+  font-size: 0.95rem;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--encre-2);
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
@@ -365,7 +338,7 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .mx-plan {
   flex: 1;
   display: grid;
-  grid-auto-rows: minmax(5.4rem, 1fr);
+  grid-auto-rows: max-content; /* la ligne s'adapte au contenu : rien ne déborde sur la tuile suivante */
   gap: 0.55rem;
   min-height: 0;
   overflow: auto;
@@ -373,47 +346,6 @@ html.html-mx, html.html-mx body { overflow: hidden; }
   align-content: start;
 }
 
-.tuile {
-  background: var(--surface);
-  border: 2.5px solid transparent;
-  border-radius: 0.8rem;
-  box-shadow: var(--ombre);
-  padding: 0.5rem 0.65rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  min-height: 0;
-  overflow: hidden;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
-}
-.tuile:hover { border-color: #c4d3df; }
-.tuile.choisie { border-color: var(--marine-2); }
-.tuile.a-jaune { border-color: #f2c400; background: var(--jaune-fond); }
-.tuile.a-orange { border-color: var(--orange); background: var(--orange-fond); }
-.tuile.a-rouge { border-color: var(--rouge); background: var(--rouge-fond); }
-.tuile.a-rouge:not(.en-route) { animation: pulse-rouge 1.4s infinite; }
-.tuile.chute:not(.en-route) { animation: carte-clignote 0.6s infinite alternate; }
-.tuile.choisie.a-jaune, .tuile.choisie.a-orange, .tuile.choisie.a-rouge { outline: 3px solid var(--marine-2); outline-offset: 1px; }
-.tuile.visite { background: repeating-linear-gradient(135deg, #f4f7fa, #f4f7fa 10px, #ebf0f5 10px, #ebf0f5 20px); }
-.tuile header { display: flex; align-items: center; gap: 0.5rem; }
-.tuile-num { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.05em; color: var(--marine); line-height: 0.9; font-variant-numeric: tabular-nums; }
-.tuile-patient { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.15; }
-.tuile-patient strong { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tuile-patient small { color: var(--encre-3); font-size: 0.75rem; }
-.tuile .risque { font-size: 0.66rem; padding: 0.18rem 0.42rem; }
-.tuile-calme { display: flex; align-items: center; gap: 0.35rem; color: var(--encre-3); font-size: 0.82rem; font-weight: 500; }
-.tuile-lumiere { color: #d49500; }
-.tuile-alerte { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
-.tuile-alerte strong { font-size: 0.88rem; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.a-jaune .tuile-alerte strong { color: var(--jaune-encre); }
-.a-orange .tuile-alerte strong { color: var(--orange-encre); }
-.a-rouge .tuile-alerte strong { color: var(--rouge-encre); }
-.tuile footer { margin-top: auto; display: flex; gap: 0.35rem; align-items: center; min-height: 1.5rem; }
-.tuile .btn-jyvais.petit { font-size: 0.78rem; padding: 0.25rem 0.6rem; border-radius: 0.5rem; }
-.tuile-mvt { display: inline-flex; gap: 0.2rem; align-items: center; color: var(--orange-encre); font-size: 0.75rem; font-weight: 700; }
-.tuile-boitier { margin-left: auto; display: grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--sarcelle-fond); color: var(--sarcelle); font-size: 0.75rem; }
-.tuile-boitier.parle, .tuile-boitier.ecoute { background: var(--sarcelle); color: #fff; animation: respire 1s infinite; }
 
 /* Pastilles d'icône (raison de l'alerte) */
 .icones-alerte { display: inline-flex; gap: 0.25rem; flex-shrink: 0; }
@@ -426,25 +358,13 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .pc-rouge { background: var(--rouge); color: #fff; }
 .pc-bleu { background: var(--bleu); color: #fff; }
 .pc-vert { background: var(--vert); color: #fff; }
-.mx-bandeau .pastille { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85); }
-.mx-bandeau.a-rouge .pc-rouge, .mx-bandeau.a-orange .pc-orange { background: #fff; color: var(--rouge-encre); }
-.mx-bandeau.a-orange .pc-orange { color: var(--orange-encre); }
-.mx-bandeau.a-jaune .pc-jaune { background: #fff; color: var(--jaune-encre); }
 
 /* « En route » : l'état reste acquis même si l'alerte change */
 .en-route { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--vert); white-space: nowrap; }
 .en-route em { font-style: normal; font-size: 0.8em; background: rgba(255, 255, 255, 0.92); color: var(--rouge-encre); border-radius: 999px; padding: 0.1rem 0.55rem; }
-.mx-bandeau .en-route { color: #fff; background: rgba(0, 0, 0, 0.22); padding: 0.55rem 1rem; border-radius: 0.8rem; font-size: 1.2rem; }
-.mx-bandeau.a-jaune .en-route { color: #3d2e00; background: rgba(255, 255, 255, 0.45); }
 .tuile .en-route { font-size: 0.78rem; background: var(--vert-fond); padding: 0.15rem 0.5rem; border-radius: 999px; }
 .fiche-actions .en-route { background: var(--vert-fond); padding: 0.4rem 0.8rem; border-radius: 0.6rem; font-size: 0.95rem; }
 
-.mx-bandeau-autres { display: flex; gap: 0.3rem; align-items: center; padding-left: 1rem; border-left: 2px solid rgba(255, 255, 255, 0.5); }
-.mx-bandeau-autres .autre { display: inline-flex; gap: 0.3rem; align-items: center; border: 2px solid #fff; border-radius: 0.6rem; padding: 0.3rem 0.55rem; font-weight: 800; font-size: 1rem; color: #fff; }
-.autre.a-jaune { background: #f2c400; color: #3d2e00; }
-.autre.a-orange { background: var(--orange); }
-.autre.a-rouge { background: var(--rouge); }
-.autre.en-route { opacity: 0.7; }
 
 /* Fiche : actions */
 .fiche-haut { display: flex; align-items: center; gap: 1rem; }
@@ -572,3 +492,148 @@ html.html-mx, html.html-mx body { overflow: hidden; }
 .dossier-traitements { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .dossier-traitements span { display: inline-flex; gap: 0.3rem; align-items: center; background: var(--surface-2); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.9rem; }
 .dossier-traitements span.a-risque { background: #efe6ff; color: #4a2896; font-weight: 600; }
+
+/* ═════════════════════════ LISIBILITÉ & ACCESSIBILITÉ ═════════════════════════
+   Pensé pour un coup d'œil : texte grand et contrasté, une information = une icône + un mot,
+   rien ne repose sur la couleur seule, cibles de clic larges, mouvement réduit si l'utilisateur le demande. */
+
+.mx :focus-visible { outline: 4px solid var(--bleu); outline-offset: 2px; }
+
+/* Bandeau calme (aucune alerte) */
+.mx-bandeau.calme {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.9rem 1.4rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  background: var(--sarcelle-fond);
+  color: #0f4d47;
+  border-radius: 0.9rem;
+}
+
+/* Alertes en cours : une carte par alerte, en haut de l'écran */
+.mx-alertes { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: stretch; padding: 0.6rem 1.6rem 0; }
+.carte-alerte {
+  flex: 1 1 24rem;
+  display: flex;
+  flex-direction: column;
+  border-radius: 1rem;
+  border: 3px solid transparent;
+  box-shadow: var(--ombre);
+  overflow: hidden;
+}
+.carte-alerte.principale { flex: 2 1 34rem; }
+.carte-alerte.a-jaune { background: #ffe98a; border-color: #b58a00; color: #3d2e00; }
+.carte-alerte.a-orange { background: var(--orange-fond); border-color: var(--orange); color: var(--orange-encre); }
+.carte-alerte.a-rouge { background: var(--rouge); border-color: #8e0f22; color: #fff; }
+.carte-alerte.a-rouge .pastille { background: #fff; color: var(--rouge-encre); }
+.carte-alerte.a-orange .pastille { background: var(--orange); color: #fff; }
+.carte-alerte.a-jaune .pastille { background: #3d2e00; color: #ffe98a; }
+.carte-alerte.a-rouge.chute { animation: clignote 0.6s infinite alternate; }
+.carte-voir {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0.8rem 1rem;
+  text-align: left;
+  font: inherit;
+}
+.carte-ch { display: flex; flex-direction: column; align-items: center; font-size: 3rem; font-weight: 800; line-height: 0.85; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.carte-ch small { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.2rem; }
+.carte-texte { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 0.15rem; }
+.carte-texte strong { font-size: 1.6rem; line-height: 1.1; }
+.carte-texte span { font-size: 1.1rem; font-weight: 600; opacity: 0.95; }
+.carte-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.6rem 1rem 0.9rem; background: rgba(255, 255, 255, 0.4); }
+.carte-alerte.a-rouge .carte-actions { background: rgba(0, 0, 0, 0.2); }
+.carte-actions .btn-jyvais, .carte-actions .btn-pris { font-size: 1.2rem; padding: 0.7rem 1.1rem; }
+.carte-actions .en-route { font-size: 1.2rem; }
+.mx-alertes-plus {
+  align-self: stretch;
+  border: 2px solid var(--encre-2);
+  background: #fff;
+  color: var(--encre);
+  border-radius: 0.9rem;
+  padding: 0.8rem 1.1rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+/* Tuiles : chambre, patient, état en clair, dernier événement */
+.tuile {
+  padding: 0.8rem 0.9rem;
+  gap: 0.45rem;
+  border-width: 3px;
+  min-height: 11rem;
+  cursor: pointer;
+}
+.tuile.choisie { box-shadow: 0 0 0 3px var(--marine-2), var(--ombre); }
+.tuile header { gap: 0.6rem; }
+.tuile-num { font-size: 3.6rem; font-weight: 800; letter-spacing: -0.05em; color: var(--marine); line-height: 0.85; font-variant-numeric: tabular-nums; }
+.tuile-patient { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.tuile-patient strong { font-size: 1.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tuile-patient small { color: var(--encre-2); font-size: 1rem; }
+.tuile .risque { font-size: 0.95rem; padding: 0.3rem 0.6rem; }
+.tuile-etat { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.tuile-etat > div { display: flex; flex-direction: column; min-width: 0; }
+.tuile-etat strong { font-size: 1.45rem; line-height: 1.15; }
+.tuile-etat small { font-size: 1.05rem; color: var(--encre-2); }
+.tuile.a-jaune .tuile-etat strong { color: var(--jaune-encre); }
+.tuile.a-orange .tuile-etat strong { color: var(--orange-encre); }
+.tuile.a-rouge .tuile-etat strong { color: var(--rouge-encre); }
+.tuile footer { margin-top: auto; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; min-height: 2.2rem; }
+.tuile .btn-jyvais.petit { font-size: 1.05rem; padding: 0.4rem 0.8rem; border-radius: 0.6rem; }
+.tuile .en-route { font-size: 1.05rem; }
+.tuile-mvt { display: inline-flex; gap: 0.3rem; align-items: center; color: var(--orange-encre); font-size: 1.05rem; font-weight: 700; }
+.tuile-boitier {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f4d47;
+  background: var(--sarcelle-fond);
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+}
+.tuile-boitier.absent { color: var(--encre-2); background: var(--surface-2); }
+.tuile-boitier.parle, .tuile-boitier.ecoute { background: var(--sarcelle); color: #fff; animation: respire 1s infinite; }
+.tuile-dernier {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--encre-2);
+  border-top: 1px solid var(--ligne);
+  padding-top: 0.35rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tuile-dernier time { font-weight: 700; color: var(--encre); margin-right: 0.35rem; font-variant-numeric: tabular-nums; }
+
+
+/* Notifications : plus grandes, lues par les lecteurs d'écran */
+.notifs { width: 38rem; max-width: 48vw; }
+.notif strong { font-size: 1.25rem; }
+.notif span { font-size: 1.05rem; white-space: normal; }
+
+/* Mouvement réduit : pas de clignotement ni de pulsation */
+@media (prefers-reduced-motion: reduce) {
+  .mx *, .mx *::before, .mx *::after { animation: none !important; transition: none !important; }
+}
+
+/* Conteneur de tuile (règle de base, restaurée) */
+.tuile {
+  background: var(--surface);
+  border: 2.5px solid transparent;
+  border-radius: 0.8rem;
+  box-shadow: var(--ombre);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: border-color 0.2s, background 0.2s;
+}
