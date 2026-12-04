@@ -1,0 +1,38 @@
+services:
+  multiplexe:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: alad2-multiplexe
+    command: ["npx", "tsx", "multiplexe/server/index.ts"]
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      # Optionnel : surcharge du chemin du fichier Excel si monté en volume
+      # - DATASET=/app/data/Hackathon_Chutes_30_patients.xlsx
+    volumes:
+      - ./multiplexe/data:/app/multiplexe/data:z
+    restart: unless-stopped
+
+  boitier:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: alad2-boitier
+    command: ["npx", "tsx", "boitier/serveur.ts"]
+    ports:
+      - "3001:3001"
+    network_mode: host
+    environment:
+      - NODE_ENV=production
+      - PORT_BOITIER=3001
+    volumes:
+      - piper_voix:/app/boitier/public/voix
+    depends_on:
+      - multiplexe
+    restart: unless-stopped
+
+volumes:
+  piper_voix:
